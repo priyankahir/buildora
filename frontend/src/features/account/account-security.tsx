@@ -19,6 +19,7 @@ import {
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
+import { TwoFactorCard } from './two-factor';
 
 /** A readable device name from the browser's user-agent string. */
 function describeDevice(userAgent: string | null): string {
@@ -125,6 +126,8 @@ export function AccountSecurity() {
           )}
         </div>
       </section>
+
+      <TwoFactorCard />
 
       <section className="space-y-3">
         <h2 className="text-base font-medium">Change password</h2>

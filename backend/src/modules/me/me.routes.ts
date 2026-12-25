@@ -17,7 +17,7 @@ export function meRoutes(service: MeService): Router {
   const organizationContext: RequestHandler = async (req, res) => {
     const { organizationId } = validated(req, 'params', organizationParams);
     res.json({
-      data: await service.getOrganizationContext(req, getAuth(req).userId, organizationId),
+      data: await service.getOrganizationContext(req, getAuth(req), organizationId),
     });
   };
 

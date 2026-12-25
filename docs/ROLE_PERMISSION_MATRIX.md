@@ -1,6 +1,8 @@
 # Role & Permission Matrix
 
-Status: **Proposed (Phase 0).**
+Status: **Implemented (Phase 5, 2026-12-25)** except project-scoped grants, which arrive with
+projects in Phase 6. Role editor: Settings → Roles & permissions (`/organization/roles` API).
+The permission cache is in-process and version-keyed (not Redis), see `TENANT_ISOLATION.md` §3.2.
 
 ## 1. Model
 

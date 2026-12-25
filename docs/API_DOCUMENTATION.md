@@ -117,6 +117,22 @@ is limited to 300 requests per minute per IP. Counters live in Redis/Memurai whe
 Validation note: Yup's built-in `.uuid()` only accepts UUID versions 1–5. Always use
 `uuidString()` from `@buildora/shared`, which accepts Buildora's UUIDv7 ids.
 
+### Added in Phase 5
+
+| Method & path | Auth | Permission | Notes |
+| --- | --- | --- | --- |
+| `POST /organization/roles` | ✓ + org | `org.role.manage` | Custom role; only permissions you hold; max 50 custom roles |
+| `PUT /organization/roles/{id}` | ✓ + org | `org.role.manage` | Replace permissions (built-in: name fixed; Owner role: refused) |
+| `DELETE /organization/roles/{id}` | ✓ + org | `org.role.manage` | Custom roles nobody holds |
+| `GET /organization/audit-logs` | ✓ + org | `org.audit.view` | Newest first; `?action=&entityType=&actorMemberId=&cursor=&pageSize=` |
+| `PUT /organization/security` | ✓ + org | `org.settings.manage` | `{ requireMfa }`; turning on needs your own MFA |
+| `POST /auth/mfa/verify` | `bld_mfa` cookie | – | Second sign-in step: `{ code }` or `{ recoveryCode }` |
+| `GET /me/mfa`, `POST /me/mfa/setup`, `POST /me/mfa/confirm` | ✓ | – | Enrolment; confirm returns 10 recovery codes once |
+| `POST /me/mfa/disable`, `POST /me/mfa/recovery-codes` | ✓ | – | Need `{ password, code }` |
+
+`POST /auth/login` now answers either the user, or `{ "mfaRequired": true }`. New error codes:
+`MFA_REQUIRED` (403), `INVALID_MFA_CODE` (400), `MFA_CHALLENGE_EXPIRED` (400).
+
 ## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |

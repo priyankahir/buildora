@@ -111,3 +111,21 @@ export function invitationMessage(
     html: layout(`Join ${organization}`, p, action),
   };
 }
+
+export function mfaChangedMessage(to: string, name: string, enabled: boolean): EmailMessage {
+  const p = enabled
+    ? [
+        `Hi ${name},`,
+        'Two-factor authentication is now ON for your Buildora account. Signing in will ask for a code from your authenticator app.',
+        'Keep your recovery codes somewhere safe. If this was not you, reset your password immediately.',
+      ]
+    : [
+        `Hi ${name},`,
+        'Two-factor authentication was turned OFF for your Buildora account.',
+        'If this was not you, reset your password immediately and contact your administrator.',
+      ];
+  const title = enabled
+    ? 'Two-factor authentication turned on'
+    : 'Two-factor authentication turned off';
+  return { to, subject: title, text: text(p), html: layout(title, p) };
+}

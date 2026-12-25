@@ -41,6 +41,15 @@ function New-Secret {
   return -join ($bytes | ForEach-Object { $_.ToString('x2') })
 }
 
+# 32 random bytes as 64 hex characters (AES-256 key).
+function New-HexKey {
+  $bytes = New-Object byte[] 32
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  $rng.GetBytes($bytes)
+  $rng.Dispose()
+  return -join ($bytes | ForEach-Object { $_.ToString('x2') })
+}
+
 function Get-RolePassword([string]$content, [string]$role) {
   $m = [regex]::Match($content, "postgresql://${role}:([^@\s]+)@")
   if (-not $m.Success) { throw "Could not find the $role password in backend/.env" }
@@ -61,6 +70,7 @@ function New-EnvContent([string]$nodeEnv, [string]$database, [hashtable]$pw, [st
     ('SYSTEM_DATABASE_URL=' + ($base -f 'buildora_system', $pw.system)),
     'APP_ORIGIN=http://localhost:3000',
     ('JWT_ACCESS_SECRET=' + (New-Secret) + (New-Secret)),
+    ('MFA_ENCRYPTION_KEY=' + (New-HexKey)),
     $(if ($nodeEnv -eq 'test') { 'COOKIE_SECURE=false' } else { 'COOKIE_SECURE=true' }),
     $(if ($nodeEnv -eq 'test') { 'EMAIL_TRANSPORT=memory' } else { 'EMAIL_TRANSPORT=file' }),
     '# REDIS_URL=redis://localhost:6379  (enable after installing Memurai)',

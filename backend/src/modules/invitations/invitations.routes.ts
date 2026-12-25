@@ -4,6 +4,7 @@ import { createInvitationSchema, uuidString } from '@buildora/shared';
 import { getAuth, getTenant } from '../../middlewares/authenticate.js';
 import { requirePermission } from '../../middlewares/require-permission.js';
 import { validate, validated } from '../../middlewares/validate.js';
+import { requestMeta } from '../../shared/request-meta.js';
 import type { InvitationsService } from './invitations.service.js';
 
 const idParams = yup.object({ invitationId: uuidString().required() });
@@ -60,6 +61,7 @@ export function publicInvitationRoutes(
     const result = await service.accept(
       getAuth(req).userId,
       validated(req, 'params', tokenParams).token,
+      requestMeta(req),
     );
     res.json({ data: result });
   };

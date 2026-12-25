@@ -93,3 +93,101 @@ describe('LoginForm', () => {
     await expectNoA11yViolations(container);
   });
 });
+
+describe('LoginForm — two-factor step', () => {
+  const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetchMock);
+    document.cookie = 'bld_csrf=t; path=/';
+    replace.mockReset();
+    fetchMock.mockReset();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function passwordStep(user: ReturnType<typeof userEvent.setup>) {
+    renderLogin();
+    await user.type(screen.getByLabelText(/email/i), 'asha@example.com');
+    await user.type(screen.getByLabelText(/^password/i), 'correct horse battery');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    return screen.findByLabelText(/6-digit code/i);
+  }
+
+  it('asks for the code after a correct password, then signs in', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((url, init) => {
+      if (url.endsWith('/auth/login'))
+        return Promise.resolve(json(200, { data: { mfaRequired: true } }));
+      if (url.endsWith('/auth/mfa/verify')) {
+        expect(JSON.parse(String(init?.body))).toEqual({ code: '123456' });
+        return Promise.resolve(
+          json(200, {
+            data: {
+              id: 'u1',
+              email: 'asha@example.com',
+              fullName: 'Asha',
+              emailVerified: true,
+              mfaEnabled: true,
+              lastOrganizationId: 'o1',
+            },
+          }),
+        );
+      }
+      return Promise.resolve(
+        json(200, {
+          data: [{ id: 'o1', name: 'One', slug: 'one', status: 'ACTIVE', memberId: 'm1' }],
+        }),
+      );
+    });
+    const code = await passwordStep(user);
+    await user.type(code, '123 456');
+    await user.click(screen.getByRole('button', { name: 'Verify' }));
+    await waitFor(() => {
+      expect(replace).toHaveBeenCalledWith('/o/one/dashboard');
+    });
+  });
+
+  it('explains a wrong code and lets the user switch to a recovery code', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(
+        url.endsWith('/auth/login')
+          ? json(200, { data: { mfaRequired: true } })
+          : json(400, { error: { code: 'INVALID_MFA_CODE', message: 'x' } }),
+      ),
+    );
+    const code = await passwordStep(user);
+    await user.type(code, '000000');
+    await user.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That code is not valid');
+
+    await user.click(screen.getByRole('button', { name: /use a recovery code/i }));
+    expect(screen.getByLabelText(/recovery code/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(await screen.findByText(/recovery code (is required|like)/i)).toBeInTheDocument();
+  });
+
+  it('goes back to the password step when the sign-in expired', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockImplementation((url) =>
+      Promise.resolve(
+        url.endsWith('/auth/login')
+          ? json(200, { data: { mfaRequired: true } })
+          : json(400, { error: { code: 'MFA_CHALLENGE_EXPIRED', message: 'x' } }),
+      ),
+    );
+    const code = await passwordStep(user);
+    await user.type(code, '123456');
+    await user.click(screen.getByRole('button', { name: 'Verify' }));
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/sign in again/i);
+  });
+
+  it('the code step has no detectable accessibility violations', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValue(json(200, { data: { mfaRequired: true } }));
+    await passwordStep(user);
+    await expectNoA11yViolations(document.body);
+  });
+});

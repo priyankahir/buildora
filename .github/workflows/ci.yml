@@ -74,6 +74,7 @@ jobs:
           SYSTEM_DATABASE_URL=postgresql://buildora_system:${CI_SYSTEM_PW}@localhost:5432/buildora_test
           APP_ORIGIN=http://localhost:3000
           JWT_ACCESS_SECRET=$(openssl rand -base64 48)
+          MFA_ENCRYPTION_KEY=$(openssl rand -hex 32)
           COOKIE_SECURE=false
           EMAIL_TRANSPORT=memory
           REDIS_URL=redis://localhost:6379

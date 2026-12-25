@@ -11,6 +11,7 @@ import {
   isOwner,
   lockOrganization,
 } from '../authz/grant-guards.js';
+import { writeAudit } from '../audit/audit.writer.js';
 import { listMembers } from './members.repository.js';
 
 /** Load the target member, refusing changes to yourself (no self-escalation or lock-out). */
@@ -20,14 +21,25 @@ async function loadTarget(tx: TenantTx, actor: TenantContext, memberId: string) 
   }
   const target = await tx.organizationMember.findFirst({
     where: { id: memberId, organizationId: actor.organizationId, status: { not: 'REMOVED' } },
-    select: { id: true, status: true },
+    select: {
+      id: true,
+      status: true,
+      user: { select: { fullName: true } },
+      roles: { select: { role: { select: { name: true } } } },
+    },
   });
   if (!target) throw new NotFoundError('Member not found.');
   const targetIsOwner = await isOwner(tx, actor.organizationId, target.id);
   if (targetIsOwner && !(await isOwner(tx, actor.organizationId, actor.memberId))) {
     throw new AppError(ErrorCode.FORBIDDEN, 'Only an Organization Owner can change another Owner.');
   }
-  return { ...target, isOwner: targetIsOwner };
+  return {
+    id: target.id,
+    status: target.status,
+    name: target.user.fullName,
+    roleNames: target.roles.map((r) => r.role.name).sort(),
+    isOwner: targetIsOwner,
+  };
 }
 
 export function createMembersService(prisma: PrismaClient) {
@@ -78,6 +90,14 @@ export function createMembersService(prisma: PrismaClient) {
           data: { status },
           select: { id: true },
         });
+        await writeAudit(tx, actor, {
+          action: 'member.status_changed',
+          entityType: 'member',
+          entityId: target.id,
+          entityLabel: target.name,
+          before: { status: target.status },
+          after: { status },
+        });
       });
     },
 
@@ -106,6 +126,17 @@ export function createMembersService(prisma: PrismaClient) {
           })),
           skipDuplicates: true,
         });
+        const newNames = roles.map((r) => r.name).sort();
+        if (JSON.stringify(newNames) !== JSON.stringify(target.roleNames)) {
+          await writeAudit(tx, actor, {
+            action: 'member.roles_changed',
+            entityType: 'member',
+            entityId: target.id,
+            entityLabel: target.name,
+            before: { roles: target.roleNames },
+            after: { roles: newNames },
+          });
+        }
       });
     },
 
@@ -122,6 +153,14 @@ export function createMembersService(prisma: PrismaClient) {
           where: { id: target.id },
           data: { status: 'REMOVED', removedAt: new Date() },
           select: { id: true },
+        });
+        await writeAudit(tx, actor, {
+          action: 'member.removed',
+          entityType: 'member',
+          entityId: target.id,
+          entityLabel: target.name,
+          before: { status: target.status, roles: target.roleNames },
+          after: { status: 'REMOVED' },
         });
       });
     },

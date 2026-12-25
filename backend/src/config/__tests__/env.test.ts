@@ -5,6 +5,7 @@ const VALID = {
   DATABASE_URL: 'postgresql://buildora_app:secret-value@localhost:5432/buildora_dev',
   APP_ORIGIN: 'http://localhost:3000',
   JWT_ACCESS_SECRET: 'a-very-long-random-secret-for-tests-only-123456',
+  MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
 };
 
 const PRODUCTION = {

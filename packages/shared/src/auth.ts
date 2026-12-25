@@ -113,6 +113,7 @@ export interface MeDto {
   email: string;
   fullName: string;
   emailVerified: boolean;
+  mfaEnabled: boolean;
   lastOrganizationId: string | null;
 }
 

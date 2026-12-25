@@ -13,7 +13,13 @@ export type SecurityEventType =
   | 'PASSWORD_RESET'
   | 'PASSWORD_CHANGED'
   | 'SESSION_REVOKED'
-  | 'PRIVILEGE_ESCALATION_ATTEMPT';
+  | 'PRIVILEGE_ESCALATION_ATTEMPT'
+  | 'MFA_ENABLED'
+  | 'MFA_DISABLED'
+  | 'MFA_FAILED'
+  | 'MFA_RECOVERY_CODE_USED'
+  | 'MFA_RECOVERY_CODES_REGENERATED'
+  | 'MFA_REQUIRED_BLOCKED';
 
 export interface SecurityEventInput {
   type: SecurityEventType;

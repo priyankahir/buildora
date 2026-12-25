@@ -10,11 +10,18 @@ export interface CookieNames {
   access: string;
   refresh: string;
   csrf: string;
+  /** Pending two-factor sign-in step (5 minutes). */
+  mfa: string;
 }
 
 export function cookieNames(config: Pick<AuthConfig, 'cookieSecure'>): CookieNames {
   const prefix = config.cookieSecure ? '__Host-' : '';
-  return { access: `${prefix}bld_at`, refresh: `${prefix}bld_rt`, csrf: `${prefix}bld_csrf` };
+  return {
+    access: `${prefix}bld_at`,
+    refresh: `${prefix}bld_rt`,
+    csrf: `${prefix}bld_csrf`,
+    mfa: `${prefix}bld_mfa`,
+  };
 }
 
 function baseOptions(config: AuthConfig): CookieOptions {
@@ -48,4 +55,26 @@ export function clearAuthCookies(res: Response, config: AuthConfig): void {
 export function readCookie(req: Request, name: string): string | undefined {
   const value: unknown = (req.cookies as Record<string, unknown> | undefined)?.[name];
   return typeof value === 'string' && value.length > 0 && value.length <= 4096 ? value : undefined;
+}
+
+export function setMfaChallengeCookie(
+  res: Response,
+  config: AuthConfig,
+  token: string,
+  maxAgeMs: number,
+): void {
+  res.cookie(cookieNames(config).mfa, token, {
+    ...baseOptions(config),
+    httpOnly: true,
+    sameSite: 'strict',
+    maxAge: maxAgeMs,
+  });
+}
+
+export function clearMfaChallengeCookie(res: Response, config: AuthConfig): void {
+  res.clearCookie(cookieNames(config).mfa, {
+    ...baseOptions(config),
+    httpOnly: true,
+    sameSite: 'strict',
+  });
 }

@@ -42,7 +42,7 @@ export function sessionAuthenticator(
         revokedAt: true,
         expiresAt: true,
         lastSeenAt: true,
-        user: { select: { status: true } },
+        user: { select: { status: true, mfaEnabled: true } },
       },
     });
     const now = Date.now();
@@ -68,6 +68,6 @@ export function sessionAuthenticator(
           logger.warn({ err }, 'Could not update session last-seen time');
         });
     }
-    return { userId, sessionId };
+    return { userId, sessionId, mfaEnabled: session.user.mfaEnabled };
   };
 }

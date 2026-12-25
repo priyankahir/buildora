@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
+import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 import { AppProviders } from '@/components/app-providers';
 import { Toaster } from '@/components/ui/sonner';
@@ -14,7 +15,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+/**
+ * Every page renders per request: the Content-Security-Policy nonce set by proxy.ts
+ * is unique per request, and Next.js can only add it to scripts at request time.
+ */
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
+  await connection();
   return (
     <html lang="en-IN" className={inter.variable}>
       <body className="min-h-screen">

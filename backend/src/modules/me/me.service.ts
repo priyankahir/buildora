@@ -6,6 +6,7 @@ import {
   verifyOrganizationAccess,
   type OrganizationAccessDeps,
 } from '../authz/organization-access.js';
+import type { AuthenticatedUser } from '../../types/context.js';
 import type { OrganizationsService } from '../organizations/organizations.service.js';
 
 export function createMeService(
@@ -39,10 +40,10 @@ export function createMeService(
     /** Everything the UI needs to open a workspace. Verifies membership first. */
     async getOrganizationContext(
       req: Request,
-      userId: string,
+      auth: AuthenticatedUser,
       organizationId: string,
     ): Promise<OrganizationContextDto> {
-      const tenant = await verifyOrganizationAccess(deps, req, organizationId, userId);
+      const tenant = await verifyOrganizationAccess(deps, req, organizationId, auth);
       const { organization, settings } = await organizations.getCurrent(tenant);
       return {
         organization,

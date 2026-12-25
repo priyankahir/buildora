@@ -4,7 +4,7 @@ import type { PrismaClient } from '../../database/prisma.js';
 import { withTenant } from '../../database/tenant.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { requestMeta } from '../../shared/request-meta.js';
-import type { TenantContext } from '../../types/context.js';
+import type { AuthenticatedUser, TenantContext } from '../../types/context.js';
 import type { SecurityEventsService } from '../security-events/security-events.service.js';
 import type { AuthzService } from './authz.service.js';
 
@@ -15,7 +15,7 @@ export interface OrganizationAccessDeps {
 }
 
 /**
- * Verify that `userId` may act in `organizationId` and build the tenant context.
+ * Verify that the caller may act in `organizationId` and build the tenant context.
  * Non-members get the same 404 as a non-existent organization (no existence leak),
  * and every refused attempt is written to the security log.
  */
@@ -23,8 +23,10 @@ export async function verifyOrganizationAccess(
   { prisma, authz, securityEvents }: OrganizationAccessDeps,
   req: Request,
   organizationId: string,
-  userId: string,
+  auth: AuthenticatedUser,
 ): Promise<TenantContext> {
+  const { userId } = auth;
+  const meta = requestMeta(req);
   // The tenant context is set to the *requested* organization only inside this
   // short authorization transaction; nothing is returned unless membership is proven.
   const check = await withTenant(prisma, { organizationId, userId }, (tx) =>
@@ -32,7 +34,7 @@ export async function verifyOrganizationAccess(
   );
 
   if (check.outcome === 'not_member') {
-    await securityEvents.record(requestMeta(req), {
+    await securityEvents.record(meta, {
       type: 'CROSS_TENANT_ACCESS_ATTEMPT',
       organizationId,
       userId,
@@ -40,7 +42,7 @@ export async function verifyOrganizationAccess(
     throw new AppError(ErrorCode.ORGANIZATION_NOT_FOUND, 'Organization not found.');
   }
   if (check.outcome === 'inactive_organization') {
-    await securityEvents.record(requestMeta(req), {
+    await securityEvents.record(meta, {
       type: 'INACTIVE_ORGANIZATION_ACCESS',
       organizationId,
       userId,
@@ -48,13 +50,23 @@ export async function verifyOrganizationAccess(
     });
     throw new AppError(ErrorCode.ORGANIZATION_INACTIVE, 'This organization is not active.');
   }
+  if (check.membership.requireMfa && !auth.mfaEnabled) {
+    await securityEvents.record(meta, { type: 'MFA_REQUIRED_BLOCKED', organizationId, userId });
+    throw new AppError(
+      ErrorCode.MFA_REQUIRED,
+      'This organization requires two-factor authentication. Turn it on to continue.',
+    );
+  }
 
   return {
     userId,
     organizationId,
     memberId: check.membership.memberId,
+    memberName: check.membership.memberName,
     roles: check.grants.roles,
     permissions: check.grants.permissions,
-    requestId: typeof req.id === 'string' ? req.id : undefined,
+    requestId: meta.requestId ?? undefined,
+    ip: meta.ip,
+    userAgent: meta.userAgent,
   };
 }

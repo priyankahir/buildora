@@ -5,6 +5,8 @@ export interface AuthenticatedUser {
   userId: string;
   /** Session id (Phase 4); null for non-session callers in tests. */
   sessionId: string | null;
+  /** The user has a confirmed authenticator app (organizations may require it). */
+  mfaEnabled: boolean;
 }
 
 /**
@@ -15,7 +17,11 @@ export interface TenantContext {
   userId: string;
   organizationId: string;
   memberId: string;
+  /** Display name of the member, recorded as the actor in the audit log. */
+  memberName: string;
   roles: readonly string[];
   permissions: ReadonlySet<PermissionKey>;
   requestId: string | undefined;
+  ip: string | null;
+  userAgent: string | null;
 }

@@ -66,3 +66,9 @@ failed health checks.
 - No `.env` files in images; secrets from Secrets Manager at runtime.
 - `NODE_ENV=production`; API docs UI disabled; demo seeders refuse to run.
 - The app's startup check refuses to start if the DB role has SUPERUSER or BYPASSRLS.
+
+## Secrets added in Phase 5
+
+`MFA_ENCRYPTION_KEY` (64 hex characters = 32 random bytes) encrypts authenticator-app secrets.
+Store it in Secrets Manager. **Never rotate it by simply replacing it**: existing two-factor
+setups would stop working. Rotation needs a re-encryption job (values carry a `v1.` prefix for this).

@@ -1,7 +1,9 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
+  AuditLogDto,
+  AuditLogQuery,
   CreateInvitationInput,
   CreateOrganizationInput,
   CursorPageMeta,
@@ -10,7 +12,9 @@ import type {
   MyOrganizationDto,
   OrganizationContextDto,
   OrganizationDto,
+  OrganizationSettingsDto,
   RoleDto,
+  RoleInput,
 } from '@buildora/shared';
 import { apiData, apiRequest } from '@/lib/api-client';
 
@@ -27,6 +31,7 @@ export const orgKeys = {
     ['org', orgId, 'members', cursor ?? 'first'] as const,
   roles: (orgId: string) => ['org', orgId, 'roles'] as const,
   invitations: (orgId: string) => ['org', orgId, 'invitations'] as const,
+  auditLogs: (orgId: string, filters: object) => ['org', orgId, 'audit-logs', filters] as const,
 };
 
 export function useMyOrganizations(enabled = true) {
@@ -141,5 +146,54 @@ export function useSetMemberRoles(organizationId: string) {
 export function useRemoveMember(organizationId: string) {
   return useOrgMutation(organizationId, (memberId: string) =>
     apiRequest<void>(`/organization/members/${memberId}`, { method: 'DELETE', organizationId }),
+  );
+}
+
+export function useCreateRole(organizationId: string) {
+  return useOrgMutation(organizationId, (input: RoleInput) =>
+    apiData<RoleDto>('/organization/roles', { method: 'POST', body: input, organizationId }),
+  );
+}
+
+export function useUpdateRole(organizationId: string) {
+  return useOrgMutation(organizationId, (vars: { roleId: string; input: RoleInput }) =>
+    apiData<RoleDto>(`/organization/roles/${vars.roleId}`, {
+      method: 'PUT',
+      body: vars.input,
+      organizationId,
+    }),
+  );
+}
+
+export function useDeleteRole(organizationId: string) {
+  return useOrgMutation(organizationId, (roleId: string) =>
+    apiRequest<void>(`/organization/roles/${roleId}`, { method: 'DELETE', organizationId }),
+  );
+}
+
+export type AuditLogFilters = Pick<AuditLogQuery, 'action' | 'entityType'>;
+
+/** Audit log, newest first, loaded page by page ("Load more"). */
+export function useAuditLogs(organizationId: string, filters: AuditLogFilters, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: orgKeys.auditLogs(organizationId, filters),
+    queryFn: ({ pageParam }) =>
+      apiRequest<{ data: AuditLogDto[]; meta: CursorPageMeta }>('/organization/audit-logs', {
+        organizationId,
+        query: { pageSize: 25, cursor: pageParam, ...filters },
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.meta.nextCursor ?? undefined,
+    enabled,
+  });
+}
+
+export function useUpdateSecuritySettings(organizationId: string) {
+  return useOrgMutation(organizationId, (input: { requireMfa: boolean }) =>
+    apiData<OrganizationSettingsDto>('/organization/security', {
+      method: 'PUT',
+      body: input,
+      organizationId,
+    }),
   );
 }

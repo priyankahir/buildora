@@ -123,7 +123,12 @@ export const NAV_SECTIONS: NavSection[] = [
         anyOf: ['task.view_own', 'task.view_all', 'approval.act'],
       },
       { label: 'Notifications', path: '/notifications', icon: Bell },
-      { label: 'Roles & Permissions', path: '/roles', icon: ShieldCheck, anyOf: ['org.role.view'] },
+      {
+        label: 'Roles & Permissions',
+        path: '/settings/roles',
+        icon: ShieldCheck,
+        anyOf: ['org.role.view'],
+      },
       { label: 'Settings', path: '/settings', icon: Settings, anyOf: ['org.settings.view'] },
     ],
   },

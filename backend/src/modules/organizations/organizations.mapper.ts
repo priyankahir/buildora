@@ -17,6 +17,7 @@ interface SettingsRow {
   fiscalYearStartMonth: number;
   reservationHoldMinutes: number;
   bookingRequiresApproval: boolean;
+  requireMfa: boolean;
 }
 
 /** Explicit field mapping: database rows are never returned to clients as-is. */
@@ -40,6 +41,7 @@ export function toSettingsDto(row: SettingsRow): OrganizationSettingsDto {
     fiscalYearStartMonth: row.fiscalYearStartMonth,
     reservationHoldMinutes: row.reservationHoldMinutes,
     bookingRequiresApproval: row.bookingRequiresApproval,
+    requireMfa: row.requireMfa,
   };
 }
 
@@ -60,4 +62,5 @@ export const settingsSelect = {
   fiscalYearStartMonth: true,
   reservationHoldMinutes: true,
   bookingRequiresApproval: true,
+  requireMfa: true,
 } as const;

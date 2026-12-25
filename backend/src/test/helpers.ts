@@ -44,6 +44,7 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       sessionAbsoluteDays: 30,
       cookieSecure: false,
     },
+    mfa: { encryptionKey: '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff' },
     redisUrl: undefined,
     email: { transport: 'memory', from: 'Buildora <test@buildora.local>', fileDir: 'tmp/mail' },
     ...overrides,
@@ -51,6 +52,8 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
 }
 
 export const TEST_USER_HEADER = 'x-test-user-id';
+/** Test-only: claim the caller has two-factor authentication (organizations may require it). */
+export const TEST_MFA_HEADER = 'x-test-mfa';
 export const TEST_CSRF = 'test-csrf-token-value';
 
 /**
@@ -59,7 +62,11 @@ export const TEST_CSRF = 'test-csrf-token-value';
  */
 export const headerAuthenticator: Authenticator = (req: Request) => {
   const userId = req.get(TEST_USER_HEADER);
-  return Promise.resolve(isUuid(userId) ? { userId, sessionId: null } : null);
+  return Promise.resolve(
+    isUuid(userId)
+      ? { userId, sessionId: null, mfaEnabled: req.get(TEST_MFA_HEADER) === 'yes' }
+      : null,
+  );
 };
 
 /** Add the double-submit CSRF cookie + header a real browser client would send. */

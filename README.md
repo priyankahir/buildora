@@ -16,8 +16,10 @@ organization in its own isolated workspace.
 - Phase 3 (design system): complete. Brand tokens, app shell and reusable components.
   Preview (development only): http://localhost:3000/design-system and
   http://localhost:3000/preview/workspace
-- **Phase 4 (sign-in & onboarding): complete.** Register, verify email, sign in, sessions,
+- Phase 4 (sign-in & onboarding): complete. Register, verify email, sign in, sessions,
   password reset, organizations with a 14-day trial, invitations and member management.
+- **Phase 5 (roles & security): complete.** Role editor, audit log, two-factor sign-in
+  (authenticator app + recovery codes), "require two-factor" setting, strict browser security policy.
 
 ## Trying it locally
 

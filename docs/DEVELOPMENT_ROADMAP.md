@@ -1,6 +1,13 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–4 complete. Phase 5 awaiting go-ahead.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 awaiting go-ahead.**
+
+Phase 5 results: role editor with escalation guards, audit log (same-transaction, append-only,
+screen with filters), two-factor authentication (authenticator app + recovery codes), organization
+setting to require two-factor, route registry audit (unguarded tenant routes stop startup),
+generated route × role permission test, permission denials in the security log, stricter rate
+limits on password/MFA changes, nonce-based Content-Security-Policy. Project-scoped grants moved to
+Phase 6 (they need the projects table). 260 automated tests.
 
 Phase 4 results: registration, email verification, login with lockout, refresh rotation with
 reuse detection, logout, password reset and change, device sessions, CSRF protection, rate limiting

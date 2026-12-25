@@ -32,8 +32,7 @@ Deliberate differences from the original design below:
   tabs refreshing at the same moment) is rotated again instead of being treated as theft. After
   15 seconds, a replay revokes the whole session. The web client also serialises refreshes per tab.
 - **Deferred:** MFA (TOTP) moves to Phase 5. The breached-password (HIBP) check is deferred; a small
-  common-password list is enforced now. The nonce-based Content-Security-Policy on the web app is
-  deferred to Phase 5 hardening.
+  common-password list is enforced now. (MFA and the nonce-based CSP were delivered in Phase 5.)
 - **Email delivery:** development writes `.eml` files to `backend/tmp/mail` (emails contain sign-in
   links, so they are never logged). Real delivery (SES/SMTP) arrives with deployment (Phase 10).
 - **Registration answers identically** for new and existing emails. Existing accounts receive a
@@ -54,7 +53,36 @@ Deliberate differences from the original design below:
 | MFA | TOTP (RFC 6238) optional per user; org setting to **require** MFA for roles with sensitive permissions (finance post, member manage) |
 | Storage | No tokens in localStorage/sessionStorage. Frontend never reads auth tokens |
 
+### Phase 5 additions (2026-12-25)
+
+- **Two-factor authentication (TOTP, RFC 6238)**, optional per user: `modules/mfa/*`. The
+  secret is encrypted at rest (AES-256-GCM, `MFA_ENCRYPTION_KEY`, `shared/secret-box.ts`). Codes
+  are single-use (the last accepted time step is stored), with ±30 s clock drift. 10 single-use
+  recovery codes, stored as SHA-256 hashes. Sign-in: correct password → `{ mfaRequired: true }`
+  plus an HttpOnly, SameSite=Strict `bld_mfa` cookie (5 minutes, 5 attempts) →
+  `POST /auth/mfa/verify`. Wrong codes count towards the same account lockout as wrong passwords.
+  Turning MFA off or regenerating codes needs the password **and** a current code; both send an email.
+- **Organization setting "require two-factor"** (`organization_settings.require_mfa`): members
+  without MFA get `403 MFA_REQUIRED` on every tenant request and are shown the setup screen.
+  Only someone who uses MFA can turn it on (no self lock-out). Deviation from the table in §2: it
+  applies to **all** members, not only roles with sensitive permissions (simpler and stricter).
+- **Strict Content-Security-Policy** on every page with a per-request nonce
+  (`frontend/src/proxy.ts`, `lib/csp.ts`): scripts only with the nonce + `strict-dynamic`;
+  `frame-ancestors 'none'`, `object-src 'none'`. Styles allow `'unsafe-inline'` because UI
+  components use inline style attributes (inline CSS cannot run code). All pages render per request.
+- **Rate limits**: `/me/password` and `/me/mfa/*` now use the strict auth limiter (20 / 15 min / IP).
+- **Permission denials** on tenant routes are written to `security_events` (`PERMISSION_DENIED`).
+
 ## 3. Authorization
+
+**Implemented in Phase 5:** role editor with escalation guards (`modules/roles`), route registry
+audit (`middlewares/route-registry.ts`: the API refuses to start if a tenant route lacks
+`requirePermission()` or `allowAnyMember()`), generated route × role test
+(`modules/authz/__tests__/route-matrix.integration.test.ts`). Role-editing rules: you can only
+add or remove permissions you hold; the Owner role cannot be edited; built-in roles keep their
+name and cannot be deleted; custom roles can be deleted only when nobody holds them; a non-Owner
+cannot edit a role they hold. **Project-scoped grants (check #4) move to Phase 6**, where the
+projects table is created.
 
 Six checks per sensitive request (brief §6.2), each in a defined place:
 
@@ -130,6 +158,13 @@ Other rules:
 - Approval thresholds configurable (e.g. discounts > 2% or refunds need Finance Manager approval).
 
 ## 8. Audit and security events
+
+**Implemented in Phase 5:** `audit_logs` (actor stored as a snapshot: member id + name, no foreign
+key), written by `modules/audit/audit.writer.ts` inside the same transaction as the change, for
+organization, member, invitation, role and security-setting changes. Append-only is enforced by a
+trigger for every role, including the table owner. Read via `GET /organization/audit-logs`
+(`org.audit.view`) and the Settings → Audit log screen.
+
 
 - `audit_logs`: `organization_id, actor_member_id, actor_type (MEMBER, SYSTEM, PLATFORM_SUPPORT),
   action, entity_type, entity_id, before JSONB, after JSONB (sensitive fields redacted), ip,

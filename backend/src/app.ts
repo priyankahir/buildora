@@ -15,7 +15,10 @@ import {
   type RateLimitConfig,
 } from './middlewares/rate-limit.js';
 import { requestLogger } from './middlewares/request-logger.js';
+import { TenantRouteRegistry, type RegisteredRoute } from './middlewares/route-registry.js';
 import { resolveOrganization } from './middlewares/resolve-organization.js';
+import { auditRoutes } from './modules/audit/audit.routes.js';
+import { createAuditService } from './modules/audit/audit.service.js';
 import { accountRoutes, authRoutes } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAuthzService } from './modules/authz/authz.service.js';
@@ -27,6 +30,7 @@ import {
 } from './modules/invitations/invitations.routes.js';
 import { createInvitationsService } from './modules/invitations/invitations.service.js';
 import { meRoutes } from './modules/me/me.routes.js';
+import { createMfaService } from './modules/mfa/mfa.service.js';
 import { createMeService } from './modules/me/me.service.js';
 import { membersRoutes } from './modules/members/members.routes.js';
 import { createMembersService } from './modules/members/members.service.js';
@@ -80,7 +84,8 @@ export function createApp(deps: AppDependencies): Express {
   const authz = createAuthzService();
   const securityEvents = createSecurityEventsService(prisma, logger);
   const organizations = createOrganizationsService(prisma);
-  const authService = createAuthService({ prisma, config, email, securityEvents, logger });
+  const mfa = createMfaService({ prisma, config, email, securityEvents });
+  const authService = createAuthService({ prisma, config, email, securityEvents, mfa, logger });
   const invitations = createInvitationsService({ prisma, config, email });
   const accessDeps = { prisma, authz, securityEvents };
   const organizationsController = createOrganizationsController(organizations);
@@ -91,21 +96,30 @@ export function createApp(deps: AppDependencies): Express {
 
   // Tenant routes: EVERYTHING mounted here runs after authentication and the
   // membership check, so handlers always have a verified tenant context.
+  // Every tenant router is mounted through the registry; a route without a declared
+  // permission guard stops the app from starting (deny by default, test AC-02).
   const tenant = Router();
   tenant.use(requireAuth, resolveOrganization(accessDeps));
-  tenant.use('/', currentOrganizationRoutes(organizationsController));
-  tenant.use('/members', membersRoutes(createMembersService(prisma)));
-  tenant.use('/roles', rolesRoutes(rolesService));
-  tenant.use('/invitations', organizationInvitationRoutes(invitations));
+  const registry = new TenantRouteRegistry();
+  registry.mount(tenant, '/', currentOrganizationRoutes(organizationsController));
+  registry.mount(tenant, '/members', membersRoutes(createMembersService(prisma)));
+  registry.mount(tenant, '/roles', rolesRoutes(rolesService));
+  registry.mount(tenant, '/invitations', organizationInvitationRoutes(invitations));
+  registry.mount(tenant, '/audit-logs', auditRoutes(createAuditService(prisma)));
+  const tenantRoutes: RegisteredRoute[] = registry.assertGuarded();
+  app.locals['tenantRoutes'] = tenantRoutes;
 
   const v1 = Router();
   v1.use('/health', healthRoutes(database, redis));
   v1.use('/auth', authLimiter, authRoutes(authService, config, deps.authenticator));
   v1.use('/invitations', authLimiter, publicInvitationRoutes(invitations, requireAuth));
+  // Password and two-factor changes get the strict limiter too (guessing protection).
+  v1.use('/me/password', authLimiter);
+  v1.use('/me/mfa', authLimiter);
   v1.use(
     '/me',
     requireAuth,
-    accountRoutes(authService),
+    accountRoutes(authService, mfa),
     meRoutes(createMeService({ ...accessDeps, organizations })),
   );
   v1.use('/permissions', requireAuth, permissionsRoutes(rolesService));

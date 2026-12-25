@@ -110,6 +110,8 @@ export interface OrganizationSettingsDto {
   fiscalYearStartMonth: number;
   reservationHoldMinutes: number;
   bookingRequiresApproval: boolean;
+  /** Every member must use two-factor authentication to open this workspace. */
+  requireMfa: boolean;
 }
 
 /** One row of GET /me/organizations (roles/permissions come from the context endpoint). */

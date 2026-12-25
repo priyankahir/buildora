@@ -84,7 +84,11 @@ set that is presented again means **reuse**: the whole family and session are re
 ### password_reset_tokens / email_verification_tokens
 `id, user_id, token_hash UNIQUE, expires_at (30 min / 24 h), used_at`. Single use; hashed.
 
-### user_mfa_factors
+### user_mfa_factors / user_recovery_codes / mfa_challenges (implemented Phase 5)
+As built: one factor per user (`user_id` UNIQUE, `secret_encrypted`, `confirmed_at`,
+`last_used_step` for replay protection); recovery codes in their own table (`code_hash`, `used_at`)
+so each use is an atomic single-row update; `mfa_challenges` holds the pending second sign-in
+step (`token_hash`, `expires_at`, `attempts`, `used_at`). Original design note:
 `id, user_id, type (TOTP), secret_encrypted (app-level AES-GCM, key from KMS), confirmed_at,
 recovery_codes_hash TEXT[]`.
 
@@ -119,6 +123,8 @@ PAST_DUE, CANCELLED), current_period_start/end, trial_ends_at, gateway_customer_
 fiscal_year_start_month SMALLINT DEFAULT 4, date_format, number_format ('en-IN'),
 reservation_hold_minutes INT DEFAULT 1440, booking_requires_approval BOOLEAN,
 address fields, contact fields, preferences JSONB (UI only)`.
+
+`require_mfa BOOLEAN DEFAULT false` was added to organization_settings in Phase 5.
 
 ### organization_members
 | Column | Type | Notes |

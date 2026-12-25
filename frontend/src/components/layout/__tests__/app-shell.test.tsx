@@ -68,7 +68,7 @@ describe('AppShell', () => {
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByRole('combobox'), 'roles');
     await user.keyboard('{Enter}');
-    expect(push).toHaveBeenCalledWith('/o/sunrise-builders/roles');
+    expect(push).toHaveBeenCalledWith('/o/sunrise-builders/settings/roles');
   });
 
   it('has a skip link and no detectable accessibility violations', async () => {

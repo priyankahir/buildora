@@ -56,6 +56,7 @@ export function sampleWorkspace(
         fiscalYearStartMonth: 4,
         reservationHoldMinutes: 1440,
         bookingRequiresApproval: false,
+        requireMfa: false,
       },
       memberId: 'm1',
       roles: [role.name],

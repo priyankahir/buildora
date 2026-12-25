@@ -2,6 +2,7 @@ import {
   ErrorCode,
   type LoginInput,
   type MeDto,
+  type MfaVerifyInput,
   type RegisterInput,
   type SessionDto,
 } from '@buildora/shared';
@@ -21,13 +22,14 @@ import {
   verifyEmailMessage,
 } from '../email/templates.js';
 import type { SecurityEventsService } from '../security-events/security-events.service.js';
+import type { MfaService } from '../mfa/mfa.service.js';
+import { LOCKOUT_MINUTES, LOCKOUT_THRESHOLD } from './lockout.js';
 import { getDummyHash, hashPassword, needsRehash, verifyPassword } from './password.js';
 import { randomToken, sha256Hex, signAccessToken } from './tokens.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
-export const LOCKOUT_THRESHOLD = 10;
-const LOCKOUT_MINUTES = 15;
+export { LOCKOUT_THRESHOLD };
 const VERIFY_TTL = DAY;
 const RESET_TTL = 30 * MINUTE;
 /** Two tabs refreshing at the same moment present the same token; tolerate that briefly. */
@@ -50,10 +52,16 @@ export interface AuthServiceDeps {
   config: AppConfig;
   email: EmailService;
   securityEvents: SecurityEventsService;
+  mfa: MfaService;
   logger: Logger;
 }
 
-export function createAuthService({ prisma, config, email, securityEvents }: AuthServiceDeps) {
+export type LoginResult =
+  | { kind: 'session'; me: MeDto; tokens: IssuedTokens }
+  /** Password correct, two-factor code still needed. The token goes in an HttpOnly cookie. */
+  | { kind: 'mfa'; challengeToken: string };
+
+export function createAuthService({ prisma, config, email, securityEvents, mfa }: AuthServiceDeps) {
   const auth = config.auth;
   const link = (path: string, token: string) =>
     `${config.appOrigin}${path}?token=${encodeURIComponent(token)}`;
@@ -84,6 +92,49 @@ export function createAuthService({ prisma, config, email, securityEvents }: Aut
     ]);
     const accessToken = await signAccessToken({ userId, sessionId }, auth);
     return { accessToken, refreshToken, sessionId };
+  }
+
+  async function toMeDto(userId: string): Promise<MeDto> {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        id: true,
+        email: true,
+        fullName: true,
+        emailVerifiedAt: true,
+        lastOrganizationId: true,
+        mfaEnabled: true,
+      },
+    });
+    if (!user) throw signInAgain();
+    return {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      emailVerified: user.emailVerifiedAt !== null,
+      mfaEnabled: user.mfaEnabled,
+      lastOrganizationId: user.lastOrganizationId,
+    };
+  }
+
+  /** Every factor passed: reset the failure counter and open a session. */
+  async function finishLogin(
+    userId: string,
+    meta: RequestMeta,
+    usedMfa: boolean,
+  ): Promise<{ me: MeDto; tokens: IssuedTokens }> {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() },
+      select: { id: true },
+    });
+    const tokens = await issueSession(userId, meta);
+    await securityEvents.record(meta, {
+      type: 'LOGIN_SUCCEEDED',
+      userId,
+      metadata: { mfa: usedMfa },
+    });
+    return { tokens, me: await toMeDto(userId) };
   }
 
   async function sendVerification(user: { id: string; email: string; fullName: string }) {
@@ -179,10 +230,7 @@ export function createAuthService({ prisma, config, email, securityEvents }: Aut
       await sendVerification(user);
     },
 
-    async login(
-      input: LoginInput,
-      meta: RequestMeta,
-    ): Promise<{ me: MeDto; tokens: IssuedTokens }> {
+    async login(input: LoginInput, meta: RequestMeta): Promise<LoginResult> {
       const user = await prisma.user.findUnique({
         where: { email: input.email },
         select: {
@@ -195,6 +243,7 @@ export function createAuthService({ prisma, config, email, securityEvents }: Aut
           lockedUntil: true,
           emailVerifiedAt: true,
           lastOrganizationId: true,
+          mfaEnabled: true,
         },
       });
       if (!user?.passwordHash) {
@@ -229,30 +278,28 @@ export function createAuthService({ prisma, config, email, securityEvents }: Aut
         throw invalidCredentials();
       }
 
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginCount: 0,
-          lockedUntil: null,
-          lastLoginAt: now,
-          ...(needsRehash(user.passwordHash)
-            ? { passwordHash: await hashPassword(input.password) }
-            : {}),
-        },
-        select: { id: true },
-      });
-      const tokens = await issueSession(user.id, meta);
-      await securityEvents.record(meta, { type: 'LOGIN_SUCCEEDED', userId: user.id });
-      return {
-        tokens,
-        me: {
-          id: user.id,
-          email: user.email,
-          fullName: user.fullName,
-          emailVerified: user.emailVerifiedAt !== null,
-          lastOrganizationId: user.lastOrganizationId,
-        },
-      };
+      if (needsRehash(user.passwordHash)) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { passwordHash: await hashPassword(input.password) },
+          select: { id: true },
+        });
+      }
+      if (user.mfaEnabled) {
+        // The failure counter is NOT reset yet: wrong codes keep counting towards lockout.
+        return { kind: 'mfa', challengeToken: await mfa.createChallenge(user.id, meta) };
+      }
+      return { kind: 'session', ...(await finishLogin(user.id, meta, false)) };
+    },
+
+    /** Second sign-in step: authenticator or recovery code, then the session. */
+    async completeMfaLogin(
+      challengeToken: string,
+      input: MfaVerifyInput,
+      meta: RequestMeta,
+    ): Promise<{ me: MeDto; tokens: IssuedTokens }> {
+      const userId = await mfa.verifyChallenge(challengeToken, input, meta);
+      return finishLogin(userId, meta, true);
     },
 
     /**
@@ -455,24 +502,7 @@ export function createAuthService({ prisma, config, email, securityEvents }: Aut
     },
 
     async getMe(userId: string): Promise<MeDto> {
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          email: true,
-          fullName: true,
-          emailVerifiedAt: true,
-          lastOrganizationId: true,
-        },
-      });
-      if (!user) throw signInAgain();
-      return {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        emailVerified: user.emailVerifiedAt !== null,
-        lastOrganizationId: user.lastOrganizationId,
-      };
+      return toMeDto(userId);
     },
 
     async listSessions(userId: string, currentSessionId: string | null): Promise<SessionDto[]> {

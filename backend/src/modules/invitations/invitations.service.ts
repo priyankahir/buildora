@@ -14,6 +14,8 @@ import type { EmailService } from '../email/email.service.js';
 import { invitationMessage } from '../email/templates.js';
 import { assertCanGrantRoles, assertMemberCapacity } from '../authz/grant-guards.js';
 import type { TenantContext } from '../../types/context.js';
+import type { RequestMeta } from '../../shared/request-meta.js';
+import { writeAudit } from '../audit/audit.writer.js';
 
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -84,6 +86,13 @@ export function createInvitationsService(deps: {
             select: { user: { select: { fullName: true } } },
           }),
         ]);
+        await writeAudit(tx, actor, {
+          action: 'invitation.created',
+          entityType: 'invitation',
+          entityId: invitation.id,
+          entityLabel: invitation.email,
+          after: { email: invitation.email, roles: roles.map((r) => r.name).sort() },
+        });
         return { invitation, roles, organization, inviterName: inviter.user.fullName };
       });
 
@@ -148,18 +157,29 @@ export function createInvitationsService(deps: {
     },
 
     async revoke(actor: TenantContext, invitationId: string): Promise<void> {
-      const result = await withTenant(prisma, actor, (tx) =>
-        tx.organizationInvitation.updateMany({
+      await withTenant(prisma, actor, async (tx) => {
+        const invitation = await tx.organizationInvitation.findFirst({
           where: {
             id: invitationId,
             organizationId: actor.organizationId,
             acceptedAt: null,
             revokedAt: null,
           },
+          select: { id: true, email: true },
+        });
+        if (!invitation) throw new NotFoundError('Invitation not found.');
+        const result = await tx.organizationInvitation.updateMany({
+          where: { id: invitation.id, acceptedAt: null, revokedAt: null },
           data: { revokedAt: new Date() },
-        }),
-      );
-      if (result.count === 0) throw new NotFoundError('Invitation not found.');
+        });
+        if (result.count === 0) throw new NotFoundError('Invitation not found.');
+        await writeAudit(tx, actor, {
+          action: 'invitation.revoked',
+          entityType: 'invitation',
+          entityId: invitation.id,
+          entityLabel: invitation.email,
+        });
+      });
     },
 
     /** Public preview of an invitation link (before signing in). */
@@ -195,10 +215,14 @@ export function createInvitationsService(deps: {
      * Accept as the signed-in user. The invitation must be addressed to the user's
      * VERIFIED email; the organization comes from the invitation row, not from input.
      */
-    async accept(userId: string, token: string): Promise<{ organizationId: string; slug: string }> {
+    async accept(
+      userId: string,
+      token: string,
+      meta: RequestMeta,
+    ): Promise<{ organizationId: string; slug: string }> {
       const user = await prisma.user.findUnique({
         where: { id: userId },
-        select: { email: true, emailVerifiedAt: true },
+        select: { email: true, emailVerifiedAt: true, fullName: true },
       });
       if (!user) throw new AppError(ErrorCode.UNAUTHENTICATED, 'Please sign in again.');
       if (!user.emailVerifiedAt) {
@@ -286,6 +310,25 @@ export function createInvitationsService(deps: {
           where: { id: userId },
           data: { lastOrganizationId: invitation.organizationId },
         });
+        // The new member is the actor of their own joining.
+        await writeAudit(
+          tx,
+          {
+            organizationId: invitation.organizationId,
+            memberId,
+            memberName: user.fullName,
+            requestId: meta.requestId ?? undefined,
+            ip: meta.ip,
+            userAgent: meta.userAgent,
+          },
+          {
+            action: 'member.joined',
+            entityType: 'member',
+            entityId: memberId,
+            entityLabel: user.fullName,
+            after: { email: user.email, invitationId: invitation.id },
+          },
+        );
         return { organizationId: invitation.organizationId, slug: organization.slug };
       });
     },

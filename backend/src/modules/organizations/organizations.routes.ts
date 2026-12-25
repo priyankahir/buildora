@@ -1,5 +1,9 @@
 import { Router } from 'express';
-import { createOrganizationSchema, updateOrganizationSchema } from '@buildora/shared';
+import {
+  createOrganizationSchema,
+  updateOrganizationSchema,
+  updateSecuritySettingsSchema,
+} from '@buildora/shared';
 import { requirePermission } from '../../middlewares/require-permission.js';
 import { validate } from '../../middlewares/validate.js';
 import type { createOrganizationsController } from './organizations.controller.js';
@@ -22,6 +26,12 @@ export function currentOrganizationRoutes(controller: Controller): Router {
     requirePermission('org.settings.manage'),
     validate({ body: updateOrganizationSchema }),
     controller.updateCurrent,
+  );
+  router.put(
+    '/security',
+    requirePermission('org.settings.manage'),
+    validate({ body: updateSecuritySettingsSchema }),
+    controller.updateSecurity,
   );
   return router;
 }

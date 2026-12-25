@@ -1,0 +1,174 @@
+import * as yup from 'yup';
+import { ALL_PERMISSION_KEYS } from './permissions.js';
+import { uuidString } from './validation.js';
+
+// ─── Role editor (Phase 5) ───────────────────────────────────────────────────────
+
+/**
+ * Create a custom role, or replace a role's definition (PUT). For system roles only
+ * the permission list may change; the Owner role cannot be edited at all.
+ */
+export const roleInputSchema = yup.object({
+  name: yup
+    .string()
+    .trim()
+    .min(2, 'Use at least 2 characters')
+    .max(100)
+    .required('Name is required'),
+  description: yup.string().trim().max(500).nullable().default(null),
+  permissions: yup
+    .array(
+      yup
+        .string()
+        .oneOf(ALL_PERMISSION_KEYS as readonly string[], 'Unknown permission')
+        .required(),
+    )
+    .max(ALL_PERMISSION_KEYS.length)
+    .default([])
+    .required(),
+});
+
+export type RoleInput = yup.InferType<typeof roleInputSchema>;
+
+// ─── Audit log (Phase 5) ─────────────────────────────────────────────────────────
+
+/** Every audited action. Adding one here is the only way to write it. */
+export const AUDIT_ACTIONS = [
+  'organization.created',
+  'organization.updated',
+  'organization.security_updated',
+  'member.joined',
+  'member.status_changed',
+  'member.roles_changed',
+  'member.removed',
+  'invitation.created',
+  'invitation.revoked',
+  'role.created',
+  'role.updated',
+  'role.deleted',
+] as const;
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export const AUDIT_ENTITY_TYPES = ['organization', 'member', 'invitation', 'role'] as const;
+export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
+
+/** Human-readable labels for the audit log screen. */
+export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
+  'organization.created': 'Organization created',
+  'organization.updated': 'Organization profile updated',
+  'organization.security_updated': 'Security settings changed',
+  'member.joined': 'Member joined',
+  'member.status_changed': 'Member status changed',
+  'member.roles_changed': 'Member roles changed',
+  'member.removed': 'Member removed',
+  'invitation.created': 'Invitation sent',
+  'invitation.revoked': 'Invitation revoked',
+  'role.created': 'Role created',
+  'role.updated': 'Role updated',
+  'role.deleted': 'Role deleted',
+};
+
+export type AuditValue = string | number | boolean | null | string[];
+
+export interface AuditLogDto {
+  id: string;
+  action: AuditAction;
+  entityType: AuditEntityType;
+  entityId: string | null;
+  /** Readable name of the affected thing at the time (e.g. a member's name). */
+  entityLabel: string | null;
+  actor: { memberId: string; name: string } | null;
+  before: Record<string, AuditValue> | null;
+  after: Record<string, AuditValue> | null;
+  ip: string | null;
+  createdAt: string;
+}
+
+export const auditLogQuerySchema = yup.object({
+  action: yup
+    .string()
+    .oneOf(AUDIT_ACTIONS as readonly string[])
+    .optional(),
+  entityType: yup
+    .string()
+    .oneOf(AUDIT_ENTITY_TYPES as readonly string[])
+    .optional(),
+  actorMemberId: uuidString().optional(),
+  pageSize: yup.number().integer().min(1).max(100).default(25),
+  /** Id of the last row of the previous page (newest first). */
+  cursor: uuidString().optional(),
+});
+
+export type AuditLogQuery = yup.InferType<typeof auditLogQuerySchema>;
+
+// ─── Two-factor authentication (Phase 5) ─────────────────────────────────────────
+
+export const TOTP_DIGITS = 6;
+export const RECOVERY_CODE_COUNT = 10;
+
+const totpCode = yup
+  .string()
+  .trim()
+  .transform((v: string) => v.replace(/\s+/g, ''))
+  .matches(/^\d{6}$/, 'Enter the 6-digit code from your authenticator app');
+
+/** Recovery codes look like `k7m2p-9xq4r` (case and dash optional when typed). */
+export const RECOVERY_CODE_PATTERN = /^[a-z0-9]{5}-?[a-z0-9]{5}$/;
+const recoveryCode = yup
+  .string()
+  .trim()
+  .lowercase()
+  .matches(RECOVERY_CODE_PATTERN, 'Enter a recovery code like abcde-12345');
+
+export const mfaConfirmSchema = yup.object({ code: totpCode.required('Code is required') });
+
+/** Sign-in with a recovery code instead of the authenticator app (web form). */
+export const mfaRecoveryStepSchema = yup.object({
+  recoveryCode: recoveryCode.required('Recovery code is required'),
+});
+
+/** Second step of sign-in: either an authenticator code or one recovery code. */
+export const mfaVerifySchema = yup
+  .object({
+    code: totpCode.transform((v: string) => (v === '' ? undefined : v)).optional(),
+    recoveryCode: recoveryCode.transform((v: string) => (v === '' ? undefined : v)).optional(),
+  })
+  .test('one-of', 'Enter a code', (v) => Boolean(v.code) !== Boolean(v.recoveryCode));
+
+export type MfaVerifyInput = yup.InferType<typeof mfaVerifySchema>;
+
+/** Turning MFA off or regenerating recovery codes needs the password AND a current code. */
+export const mfaSensitiveActionSchema = yup.object({
+  password: yup.string().max(128).required('Password is required'),
+  code: totpCode.required('Code is required'),
+});
+
+export interface MfaStatusDto {
+  enabled: boolean;
+  enabledAt: string | null;
+  recoveryCodesRemaining: number;
+}
+
+/** Shown once while enrolling. The secret is never returned again after confirmation. */
+export interface MfaSetupDto {
+  secret: string;
+  otpauthUri: string;
+}
+
+export interface RecoveryCodesDto {
+  codes: string[];
+}
+
+/** POST /auth/login answers with the user, or asks for the second factor. */
+export interface MfaRequiredDto {
+  mfaRequired: true;
+}
+
+// ─── Organization security settings ──────────────────────────────────────────────
+
+export const updateSecuritySettingsSchema = yup.object({
+  requireMfa: yup.boolean().required(),
+});
+
+export type UpdateSecuritySettingsInput = yup.InferType<typeof updateSecuritySettingsSchema>;

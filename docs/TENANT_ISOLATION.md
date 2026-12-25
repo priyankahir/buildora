@@ -7,6 +7,8 @@ Implementation map:
 - Migration with RLS, helpers and triggers: `backend/prisma/migrations/*_tenancy_foundation/migration.sql`
 - `withTenant` / `withUserContext`: `backend/src/database/tenant.ts`
 - Membership check: `backend/src/modules/authz/organization-access.ts`, middleware `resolve-organization.ts`
+- Phase 5: `audit_logs` uses the standard tenant policy plus an append-only trigger; the MFA tables
+  (`user_mfa_factors`, `user_recovery_codes`, `mfa_challenges`) are global auth tables like sessions.
 - Proof: `backend/src/database/__tests__/tenant-isolation.integration.test.ts` and
   `backend/src/modules/organizations/__tests__/organizations.integration.test.ts`
 

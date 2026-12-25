@@ -40,6 +40,12 @@ const envSchema = yup.object({
   /** Secure cookies (HTTPS only). Forced on in production; tests run over plain HTTP. */
   COOKIE_SECURE: yup.boolean().default(true),
 
+  /** 32-byte key (64 hex characters) that encrypts authenticator-app secrets at rest. */
+  MFA_ENCRYPTION_KEY: yup
+    .string()
+    .required()
+    .matches(/^[0-9a-fA-F]{64}$/, { message: 'must be 64 hex characters' }),
+
   /** Redis/Memurai for shared rate-limit counters. Required in production. */
   REDIS_URL: yup
     .string()
@@ -79,6 +85,7 @@ export interface AppConfig {
   databasePoolMax: number;
   appOrigin: string;
   auth: AuthConfig;
+  mfa: { encryptionKey: string };
   redisUrl: string | undefined;
   email: { transport: 'file' | 'memory'; from: string; fileDir: string };
 }
@@ -147,6 +154,7 @@ export function parseConfig(source: NodeJS.ProcessEnv): AppConfig {
       // Never allow insecure cookies in production, whatever the env says.
       cookieSecure: isProduction ? true : env.COOKIE_SECURE,
     },
+    mfa: { encryptionKey: env.MFA_ENCRYPTION_KEY },
     redisUrl: env.REDIS_URL || undefined,
     email: { transport: env.EMAIL_TRANSPORT, from: env.EMAIL_FROM, fileDir: env.EMAIL_FILE_DIR },
   };

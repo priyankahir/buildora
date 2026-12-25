@@ -26,7 +26,7 @@ const nextConfig: NextConfig = {
   },
 
   async headers() {
-    // A strict nonce-based Content-Security-Policy arrives with authentication (Phase 4).
+    // The per-request nonce Content-Security-Policy is set in src/proxy.ts.
     return [
       {
         source: '/:path*',

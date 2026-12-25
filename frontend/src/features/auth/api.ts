@@ -5,6 +5,11 @@ import type {
   InvitationPreviewDto,
   LoginInput,
   MeDto,
+  MfaRequiredDto,
+  MfaSetupDto,
+  MfaStatusDto,
+  MfaVerifyInput,
+  RecoveryCodesDto,
   RegisterInput,
   SessionDto,
 } from '@buildora/shared';
@@ -13,6 +18,7 @@ import { ApiError, apiData, apiRequest } from '@/lib/api-client';
 export const authKeys = {
   me: ['me'] as const,
   sessions: ['me', 'sessions'] as const,
+  mfa: ['me', 'mfa'] as const,
   invitation: (token: string) => ['invitation', token] as const,
 };
 
@@ -32,16 +38,76 @@ export function useMe() {
   });
 }
 
+export function isMfaRequired(result: MeDto | MfaRequiredDto): result is MfaRequiredDto {
+  return 'mfaRequired' in result;
+}
+
+/** Password step. Answers with the user, or { mfaRequired: true } for the code step. */
 export function useLogin() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: LoginInput) =>
-      apiData<MeDto>('/auth/login', { method: 'POST', body: input }),
-    onSuccess: (me) => {
+      apiData<MeDto | MfaRequiredDto>('/auth/login', { method: 'POST', body: input }),
+    onSuccess: (result) => {
+      if (isMfaRequired(result)) return;
       queryClient.clear(); // never keep another user's cached data
+      queryClient.setQueryData(authKeys.me, result);
+    },
+  });
+}
+
+/** Second sign-in step (authenticator or recovery code). */
+export function useVerifyMfa() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: MfaVerifyInput) =>
+      apiData<MeDto>('/auth/mfa/verify', { method: 'POST', body: input }),
+    onSuccess: (me) => {
+      queryClient.clear();
       queryClient.setQueryData(authKeys.me, me);
     },
   });
+}
+
+export function useMfaStatus() {
+  return useQuery({ queryKey: authKeys.mfa, queryFn: () => apiData<MfaStatusDto>('/me/mfa') });
+}
+
+export function useBeginMfaSetup() {
+  return useMutation({
+    mutationFn: () => apiData<MfaSetupDto>('/me/mfa/setup', { method: 'POST' }),
+  });
+}
+
+function useMfaMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: authKeys.mfa }),
+        queryClient.invalidateQueries({ queryKey: authKeys.me, exact: true }),
+      ]);
+    },
+  });
+}
+
+export function useConfirmMfa() {
+  return useMfaMutation((code: string) =>
+    apiData<RecoveryCodesDto>('/me/mfa/confirm', { method: 'POST', body: { code } }),
+  );
+}
+
+export function useDisableMfa() {
+  return useMfaMutation((input: { password: string; code: string }) =>
+    apiRequest<void>('/me/mfa/disable', { method: 'POST', body: input }),
+  );
+}
+
+export function useRegenerateRecoveryCodes() {
+  return useMfaMutation((input: { password: string; code: string }) =>
+    apiData<RecoveryCodesDto>('/me/mfa/recovery-codes', { method: 'POST', body: input }),
+  );
 }
 
 export function useLogout() {

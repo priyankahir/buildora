@@ -1,3 +1,4 @@
+import type { SecurityEventInput } from '../modules/security-events/security-events.service.js';
 import type { AuthenticatedUser, TenantContext } from './context.js';
 
 declare global {
@@ -9,6 +10,8 @@ declare global {
       auth?: AuthenticatedUser;
       /** Set by middlewares/resolve-organization after membership verification. */
       tenant?: TenantContext;
+      /** Set by resolve-organization: records a security event for this request. */
+      recordSecurityEvent?: (event: SecurityEventInput) => Promise<void>;
     }
   }
 }

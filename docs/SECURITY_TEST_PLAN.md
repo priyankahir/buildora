@@ -48,6 +48,12 @@ Phase where each group becomes mandatory is shown in brackets.
 | SES-08 | No token in any JSON response body or localStorage (Playwright check) | Pass |
 
 ## Access control — SEC-AC / SEC-PE / SEC-IDOR [Phase 5]
+
+Phase 5 status: AC-01, AC-02, PE-01…PE-04 and IDOR-01 (roles) **pass**. AC-03…AC-05 need projects,
+leads and state machines (Phase 6+). Also passing: AUD (audit written in the same transaction,
+append-only even for the owner role, isolated per organization), MFA (enrolment, replay, recovery
+codes, 5-attempt challenge, lockout counting, disable needs password + code), XSS-02 (nonce CSP).
+
 | ID | Test | Expected |
 | --- | --- | --- |
 | AC-01 | Generated matrix test: every route × every default role | Allowed/denied exactly as `ROLE_PERMISSION_MATRIX.md` (matrix is data-driven from code) |

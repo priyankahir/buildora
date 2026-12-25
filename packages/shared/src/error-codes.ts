@@ -26,6 +26,12 @@ export const ErrorCode = {
   /** Email link (verification, reset, invitation) is invalid, used or expired. */
   INVALID_OR_EXPIRED_LINK: 'INVALID_OR_EXPIRED_LINK',
   PLAN_LIMIT_REACHED: 'PLAN_LIMIT_REACHED',
+  /** The organization requires two-factor authentication and this user has not set it up. */
+  MFA_REQUIRED: 'MFA_REQUIRED',
+  /** Wrong authenticator or recovery code. */
+  INVALID_MFA_CODE: 'INVALID_MFA_CODE',
+  /** The sign-in second step expired or was used up: start signing in again. */
+  MFA_CHALLENGE_EXPIRED: 'MFA_CHALLENGE_EXPIRED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -51,4 +57,7 @@ export const errorStatus: Record<ErrorCode, number> = {
   CSRF_FAILED: 403,
   INVALID_OR_EXPIRED_LINK: 400,
   PLAN_LIMIT_REACHED: 409,
+  MFA_REQUIRED: 403,
+  INVALID_MFA_CODE: 400,
+  MFA_CHALLENGE_EXPIRED: 400,
 };

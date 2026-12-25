@@ -5,8 +5,17 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 
 ## Current phase
 
-Phase 0 approved (2026-12-25). **Phases 1–4 complete. Phase 5 (RBAC & security) needs the
-product owner's go-ahead.** See `docs/DEVELOPMENT_ROADMAP.md`.
+Phase 0 approved (2026-12-25). **Phases 1–5 complete. Phase 6 (core ERP MVP) needs the
+product owner's go-ahead.**
+
+Security patterns (Phase 5):
+- Mount tenant routers with `registry.mount(...)` in app.ts; every route needs `requirePermission()`
+  or `allowAnyMember()` or the API will not start. The route × role test picks new routes up.
+- Every change worth auditing calls `writeAudit(tx, actor, …)` INSIDE the same `withTenant`
+  transaction; add new actions to `AUDIT_ACTIONS` in `packages/shared/src/security.ts`. Never put
+  secrets in before/after.
+- Pages are rendered per request (nonce CSP in `frontend/src/proxy.ts`); never add inline scripts
+  without the nonce. Header-auth tests can claim MFA with `TEST_MFA_HEADER`. See `docs/DEVELOPMENT_ROADMAP.md`.
 
 Auth patterns (Phase 4):
 - Browser → API only through `frontend/src/lib/api-client.ts` (cookies, CSRF header, org header,
