@@ -42,15 +42,17 @@ export function ProjectSwitcher({ projects, value, onChange }: ProjectSwitcherPr
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          aria-label="Select project"
-          className="hidden max-w-52 gap-2 md:inline-flex"
+          aria-label={`Project: ${selected?.name ?? 'All projects'}. Select project`}
+          className="w-8 shrink-0 justify-center gap-2 px-0 md:w-auto md:min-w-0 md:shrink md:max-w-52 md:justify-start md:px-2.5"
         >
           <FolderKanban aria-hidden className="text-muted-foreground" />
-          <span className="truncate">{selected?.name ?? 'All projects'}</span>
-          <ChevronsUpDown aria-hidden className="text-muted-foreground" />
+          <span className="hidden min-w-0 truncate md:inline">
+            {selected?.name ?? 'All projects'}
+          </span>
+          <ChevronsUpDown aria-hidden className="hidden text-muted-foreground md:block" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-0" align="start">
+      <PopoverContent className="w-72 gap-0 p-0" align="start">
         <Command>
           <CommandInput placeholder="Search projects…" />
           <CommandList>
@@ -73,7 +75,7 @@ export function ProjectSwitcher({ projects, value, onChange }: ProjectSwitcherPr
                     choose(project.id);
                   }}
                 >
-                  <span className="flex-1 truncate">{project.name}</span>
+                  <span className="min-w-0 flex-1 truncate">{project.name}</span>
                   {value === project.id ? <Check aria-hidden className="text-primary" /> : null}
                 </CommandItem>
               ))}

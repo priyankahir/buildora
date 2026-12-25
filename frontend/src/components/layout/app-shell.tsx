@@ -36,7 +36,12 @@ export function AppShell({ workspace, children, ...props }: AppShellProps) {
         <AppSidebar />
         <SidebarInset>
           <AppHeader {...props} />
-          <main id="main-content" className="mx-auto w-full max-w-[1400px] flex-1 p-4 md:p-6">
+          {/* Page gutter: 16px phones · 24px tablets · 32px desktop; content capped for readability. */}
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-[1440px] min-w-0 flex-1 px-4 py-5 outline-none sm:px-6 sm:py-6 lg:px-8"
+          >
             {children}
           </main>
         </SidebarInset>
@@ -56,27 +61,41 @@ function AppHeader({
 }: Omit<AppShellProps, 'workspace' | 'children'>) {
   const { context, organizations } = useWorkspace();
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-card/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-card/80 md:px-4">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-4 lg:px-6">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow-md focus:ring-2 focus:ring-ring"
       >
         Skip to content
       </a>
-      <SidebarTrigger aria-label="Toggle navigation" />
-      <Separator orientation="vertical" className="mx-1 h-5" />
-      <OrganizationSwitcher
-        current={context.organization}
-        organizations={organizations}
-        onSelect={onOrganizationChange}
-      />
-      {projects && onProjectChange ? (
-        <ProjectSwitcher projects={projects} value={selectedProjectId} onChange={onProjectChange} />
-      ) : null}
-      <div className="ml-2 min-w-0 flex-1">
-        <Breadcrumbs items={breadcrumbs} />
+      <SidebarTrigger aria-label="Toggle navigation" className="-ml-1 shrink-0" />
+      <Separator orientation="vertical" className="h-5 data-vertical:self-center" />
+      {/* Left: where am I. Shrinks first (names truncate) so the actions never overflow. */}
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <OrganizationSwitcher
+          current={context.organization}
+          organizations={organizations}
+          onSelect={onOrganizationChange}
+        />
+        {projects && onProjectChange ? (
+          <ProjectSwitcher
+            projects={projects}
+            value={selectedProjectId}
+            onChange={onProjectChange}
+          />
+        ) : null}
+        {breadcrumbs.length > 0 ? (
+          <>
+            <Separator
+              orientation="vertical"
+              className="hidden h-5 data-vertical:self-center lg:block"
+            />
+            <Breadcrumbs items={breadcrumbs} />
+          </>
+        ) : null}
       </div>
-      <div className="flex items-center gap-1.5">
+      {/* Right: actions. Fixed size; search collapses to an icon below 1024px. */}
+      <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
         <GlobalSearch />
         <QuickCreateMenu />
         <NotificationsButton unread={unreadNotifications} />

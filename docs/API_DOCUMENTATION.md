@@ -102,7 +102,8 @@ Optimistic concurrency: PATCH bodies include `version`; a mismatch → 409 `VERS
 | `POST /auth/refresh` | refresh cookie | – | Rotates; replay after 15 s revokes the session |
 | `POST /auth/logout` | – | – | Revokes the session, clears cookies |
 | `POST /auth/password/forgot`, `POST /auth/password/reset` | – | – | Reset signs out every device |
-| `GET /me` | ✓ | – | Profile incl. `emailVerified` |
+| `GET /me` | ✓ | – | Profile: `id`, `email`, `fullName`, `phone`, `emailVerified`, `mfaEnabled`, `lastOrganizationId`, `createdAt` |
+| `PATCH /me` | ✓ | – | Own profile only: `{ fullName, phone? }` (`updateProfileSchema`; phone `""`/`null` clears, omitted = unchanged). Email cannot be changed; other fields are ignored. Returns the profile |
 | `GET /me/sessions`, `DELETE /me/sessions/{id}`, `POST /me/sessions/revoke-others` | ✓ | – | Devices |
 | `POST /me/password` | ✓ | – | Change password; other devices signed out |
 | `GET /invitations/{token}` | – | – | Public preview (rate-limited) |
@@ -133,12 +134,37 @@ Validation note: Yup's built-in `.uuid()` only accepts UUID versions 1–5. Alwa
 `POST /auth/login` now answers either the user, or `{ "mfaRequired": true }`. New error codes:
 `MFA_REQUIRED` (403), `INVALID_MFA_CODE` (400), `MFA_CHALLENGE_EXPIRED` (400).
 
+### Added in Phase 6.1 (projects & property inventory)
+
+All are tenant routes (`X-Organization-Id`). "Scoped" means the permission may come from an
+organization-wide role or a role granted for that project; records in projects you cannot see → 404.
+
+| Method & path | Permission | Notes |
+| --- | --- | --- |
+| `GET /organization/projects` | scoped `project.view` | Only visible projects; `?q=&status=&includeArchived=`; unit counts per status |
+| `POST /organization/projects` | `project.create` (org-wide) | Plan limit on active projects (Trial: 2) → 409 `PLAN_LIMIT_REACHED` |
+| `GET/PUT /organization/projects/{id}` | scoped `project.view` / `project.edit` | PUT replaces the profile; needs `version` (409 `VERSION_CONFLICT`) |
+| `POST /organization/projects/{id}/archive` | scoped `project.archive` | Refused while units are on hold/booked/sold; archived = read-only |
+| `GET/POST /organization/projects/{id}/buildings` | scoped `property.view` / `property.create` | Creating a building creates its floors |
+| `PUT/DELETE /organization/buildings/{id}` | scoped `property.edit` / `property.delete` | Floors can be added, never removed; only empty buildings can be deleted |
+| `GET /organization/buildings/{id}/inventory` | scoped `property.view` | Compact list for the availability chart |
+| `POST /organization/buildings/{id}/units/bulk` | scoped `property.create` | N units per floor over a floor range (max 2,000), all or nothing |
+| `GET /organization/units?projectId=…` | scoped `property.view` | `&buildingId=&status=A,B&unitType=&q=&cursor=&pageSize≤100` |
+| `POST /organization/units`, `GET/PUT/DELETE /organization/units/{id}` | scoped `property.create` / `view` / `edit` / `delete` | Reserved units (on hold/booked/sold) cannot be edited or deleted (422 `INVALID_STATE`) |
+| `PUT /organization/units/{id}/pricing` | scoped `property.pricing.edit` | Base price, GST rate, internal floor price, extra charges (replaced as a set) |
+| `POST /organization/units/{id}/status` | scoped `property.edit` (`property.block` for BLOCKED) | AVAILABLE / BLOCKED / NOT_FOR_SALE only |
+| `PUT /organization/members/{id}/project-roles` | `org.member.manage` | `{ projectId, roleIds }` — roles inside one project; empty = remove access |
+
+Money and areas are decimal strings (`"4500000.00"`); `listPrice` = base + charges (before GST).
+`floorPrice` is `null` unless you hold `property.pricing.view`. Organization context now includes
+`projectPermissions` (project id → extra permission keys).
+
 ## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |
 | --- | --- |
 | Auth (no org header) | `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/refresh`, `/auth/password/forgot`, `/auth/password/reset`, `/auth/email/verify`, `/auth/mfa/*`, `GET /auth/csrf` |
-| Me (no org header) | `GET /me`, `GET /me/organizations`, `GET /me/organizations/{id}/context` (permissions, settings), `GET/DELETE /me/sessions`, `PUT /me/last-organization` |
+| Me (no org header) | `GET/PATCH /me`, `GET /me/organizations`, `GET /me/organizations/{id}/context` (permissions, settings), `GET/DELETE /me/sessions`, `PUT /me/last-organization` |
 | Invitations | `GET /invitations/{token}`, `POST /invitations/{token}/accept` |
 | Organization | `POST /organizations` (create), `GET/PATCH /organization` (current, from header), `/organization/settings`, `/organization/members`, `/organization/invitations`, `/organization/roles`, `/organization/branches`, `/organization/audit-logs` |
 | Permissions | `GET /permissions` (catalogue) |

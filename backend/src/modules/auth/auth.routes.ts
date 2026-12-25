@@ -11,6 +11,7 @@ import {
   registerSchema,
   resetPasswordSchema,
   tokenOnlySchema,
+  updateProfileSchema,
   uuidString,
 } from '@buildora/shared';
 import type { AppConfig } from '../../config/env.js';
@@ -161,6 +162,12 @@ export function accountRoutes(service: AuthService, mfa: MfaService): Router {
     res.json({ data: await service.getMe(getAuth(req).userId) });
   };
 
+  // The user id comes from the session only; unknown body fields (email, id…) are stripped.
+  const updateProfile: RequestHandler = async (req, res) => {
+    const input = validated(req, 'body', updateProfileSchema);
+    res.json({ data: await service.updateProfile(getAuth(req).userId, input) });
+  };
+
   const sessions: RequestHandler = async (req, res) => {
     const { userId, sessionId } = getAuth(req);
     res.json({ data: await service.listSessions(userId, sessionId) });
@@ -218,6 +225,7 @@ export function accountRoutes(service: AuthService, mfa: MfaService): Router {
 
   const router = Router();
   router.get('/', me);
+  router.patch('/', validate({ body: updateProfileSchema }), updateProfile);
   router.get('/mfa', mfaStatus);
   router.post('/mfa/setup', mfaSetup);
   router.post('/mfa/confirm', validate({ body: mfaConfirmSchema }), mfaConfirm);

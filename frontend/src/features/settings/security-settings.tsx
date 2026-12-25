@@ -31,44 +31,55 @@ export function SecuritySettings() {
         description="Sign-in rules that apply to everyone in this organization."
       />
 
-      <section className="space-y-4 rounded-lg border bg-card p-5">
-        <div className="flex items-start gap-3">
-          <Checkbox
-            id="require-mfa"
-            checked={requireMfa}
-            disabled={!canManage || update.isPending}
-            onCheckedChange={(v) => setRequireMfa(v === true)}
-            className="mt-1"
-          />
-          <div className="space-y-1">
-            <label htmlFor="require-mfa" className="font-medium">
-              Require two-factor authentication
-            </label>
-            <p className="text-[13px] text-muted-foreground">
-              Every member must use an authenticator app to open this workspace. Members without it
-              are asked to turn it on the next time they open the workspace.
-            </p>
+      <section
+        aria-labelledby="require-mfa-title"
+        className="overflow-hidden rounded-lg border bg-card"
+      >
+        <div className="space-y-4 p-4 sm:p-6">
+          <h2 id="require-mfa-title" className="text-base font-medium">
+            Two-factor authentication
+          </h2>
+          <div className="flex items-start gap-3">
+            <Checkbox
+              id="require-mfa"
+              checked={requireMfa}
+              disabled={!canManage || update.isPending}
+              onCheckedChange={(v) => setRequireMfa(v === true)}
+              className="mt-0.5"
+            />
+            <div className="min-w-0 space-y-1">
+              <label htmlFor="require-mfa" className="cursor-pointer leading-tight font-medium">
+                Require two-factor authentication
+              </label>
+              <p className="text-[13px] text-muted-foreground">
+                Every member must use an authenticator app to open this workspace. Members without
+                it are asked to turn it on the next time they open the workspace.
+              </p>
+            </div>
           </div>
+
+          {!myMfa && canManage ? (
+            <p className="flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-[13px] text-warning-text">
+              <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>
+                Turn on two-factor for your own account first (
+                <Link
+                  href={workspaceHref(context.organization.slug, '/account')}
+                  className="font-medium underline"
+                >
+                  Account &amp; security
+                </Link>
+                ), so you do not lock yourself out.
+              </span>
+            </p>
+          ) : null}
         </div>
 
-        {!myMfa && canManage ? (
-          <p className="flex items-start gap-2 rounded-md bg-warning-soft px-3 py-2 text-[13px] text-warning-text">
-            <ShieldCheck aria-hidden className="mt-0.5 size-4 shrink-0" />
-            <span>
-              Turn on two-factor for your own account first (
-              <Link
-                href={workspaceHref(context.organization.slug, '/account')}
-                className="font-medium underline"
-              >
-                Account &amp; security
-              </Link>
-              ), so you do not lock yourself out.
-            </span>
-          </p>
-        ) : null}
-
         {canManage ? (
-          <div className="flex gap-2">
+          <div className="flex flex-col-reverse gap-2 border-t bg-muted/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-end sm:px-6">
+            {requireMfa !== saved ? (
+              <span className="text-[13px] text-muted-foreground sm:mr-auto">Unsaved change</span>
+            ) : null}
             <Button
               disabled={requireMfa === saved || update.isPending || blockedForMe}
               onClick={() =>
@@ -98,7 +109,7 @@ export function SecuritySettings() {
             </Button>
           </div>
         ) : (
-          <p className="text-[13px] text-muted-foreground">
+          <p className="border-t bg-muted/40 px-4 py-3 text-[13px] text-muted-foreground sm:px-6">
             Only members who can manage settings can change this.
           </p>
         )}

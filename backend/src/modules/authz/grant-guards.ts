@@ -14,7 +14,7 @@ export async function isOwner(
   memberId: string,
 ): Promise<boolean> {
   const count = await tx.memberRole.count({
-    where: { organizationId, memberId, role: { systemKey: 'ORG_OWNER' } },
+    where: { organizationId, memberId, projectId: null, role: { systemKey: 'ORG_OWNER' } },
   });
   return count > 0;
 }
@@ -86,6 +86,7 @@ export async function assertAnotherActiveOwner(
     where: {
       organizationId,
       memberId: { not: excludingMemberId },
+      projectId: null,
       role: { systemKey: 'ORG_OWNER' },
       member: { status: 'ACTIVE' },
     },

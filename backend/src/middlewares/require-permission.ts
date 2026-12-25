@@ -10,7 +10,10 @@ import { getTenant } from './authenticate.js';
 export const ROUTE_GUARD = Symbol.for('buildora.routeGuard');
 
 export type RouteGuard =
-  { kind: 'permission'; permissions: PermissionKey[] } | { kind: 'any-member' };
+  | { kind: 'permission'; permissions: PermissionKey[] }
+  /** Held organization-wide or in at least one project; the service checks the project. */
+  | { kind: 'scoped-permission'; permissions: PermissionKey[] }
+  | { kind: 'any-member' };
 
 export type GuardedHandler = RequestHandler & { [ROUTE_GUARD]?: RouteGuard };
 
@@ -38,6 +41,36 @@ export function requirePermission(
     next();
   };
   handler[ROUTE_GUARD] = { kind: 'permission', permissions: [...required] };
+  return handler;
+}
+
+/**
+ * For project-scoped resources (projects, buildings, units …). Lets the request through
+ * when the member holds EVERY key organization-wide or within at least one project.
+ * The service must then check the specific project with assertProjectPermission().
+ */
+export function requireScopedPermission(
+  ...required: [PermissionKey, ...PermissionKey[]]
+): RequestHandler {
+  const handler: GuardedHandler = (req, _res, next) => {
+    const tenant = getTenant(req);
+    const holdsSomewhere = (key: PermissionKey) =>
+      tenant.permissions.has(key) ||
+      [...tenant.projectPermissions.values()].some((keys) => keys.has(key));
+    const missing = required.filter((key) => !holdsSomewhere(key));
+    if (missing.length > 0) {
+      req.log.info({ missing, memberId: tenant.memberId }, 'Permission denied');
+      void req.recordSecurityEvent?.({
+        type: 'PERMISSION_DENIED',
+        organizationId: tenant.organizationId,
+        userId: tenant.userId,
+        metadata: { missing: missing.join(',') },
+      });
+      throw new AppError(ErrorCode.FORBIDDEN, 'You do not have permission to do this.');
+    }
+    next();
+  };
+  handler[ROUTE_GUARD] = { kind: 'scoped-permission', permissions: [...required] };
   return handler;
 }
 

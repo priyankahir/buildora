@@ -1,12 +1,13 @@
 'use client';
 
-import { Bell, LogOut, Plus, UserRound, MonitorSmartphone } from 'lucide-react';
+import { Bell, LogOut, Plus, UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -25,21 +26,24 @@ export function QuickCreateMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="default" aria-label="Create new">
+        {/* Icon-only on phones; "New" label from the small breakpoint up. */}
+        <Button aria-label="Create new" className="w-8 px-0 sm:w-auto sm:px-2.5">
           <Plus aria-hidden />
           <span className="hidden sm:inline">New</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Create</DropdownMenuLabel>
-        {actions.map((action) => (
-          <DropdownMenuItem key={action.path} asChild>
-            <Link href={workspaceHref(context.organization.slug, action.path)}>
-              <action.icon aria-hidden />
-              {action.label}
-            </Link>
-          </DropdownMenuItem>
-        ))}
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuLabel>Create</DropdownMenuLabel>
+        <DropdownMenuGroup>
+          {actions.map((action) => (
+            <DropdownMenuItem key={action.path} asChild>
+              <Link href={workspaceHref(context.organization.slug, action.path)}>
+                <action.icon aria-hidden className="text-muted-foreground" />
+                {action.label}
+              </Link>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -53,13 +57,13 @@ export function NotificationsButton({ unread = 0 }: { unread?: number }) {
         <Button variant="ghost" size="icon" aria-label={label} className="relative">
           <Bell aria-hidden />
           {unread > 0 ? (
-            <span className="absolute top-1 right-1 flex min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] leading-4 font-semibold text-white">
+            <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white ring-2 ring-card">
               {unread > 9 ? '9+' : unread}
             </span>
           ) : null}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-0">
+      <PopoverContent align="end" className="w-80 gap-0 p-0">
         <div className="border-b px-4 py-3 font-medium">Notifications</div>
         <EmptyState
           title="You're all caught up"
@@ -89,23 +93,36 @@ export function UserMenu({ onSignOut }: { onSignOut?: () => void }) {
           </Avatar>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
-        <DropdownMenuLabel className="font-normal">
-          <p className="truncate font-medium">{user.fullName}</p>
-          <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-          <p className="mt-1 truncate text-xs text-muted-foreground">{context.roles.join(', ')}</p>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel className="flex items-center gap-3 px-2 py-2 font-normal text-foreground">
+          <Avatar className="size-9">
+            <AvatarFallback className="bg-secondary text-xs font-semibold text-primary">
+              {initials(user.fullName)}
+            </AvatarFallback>
+          </Avatar>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium">{user.fullName}</span>
+            <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+          </span>
         </DropdownMenuLabel>
+        {context.roles.length > 0 ? (
+          <div className="flex flex-wrap gap-1 px-2 pb-2">
+            <span className="sr-only">Roles:</span>
+            {context.roles.map((role) => (
+              <span
+                key={role}
+                className="max-w-full truncate rounded-md bg-secondary px-1.5 py-0.5 text-[11px] font-medium text-secondary-foreground"
+              >
+                {role}
+              </span>
+            ))}
+          </div>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href={workspaceHref(context.organization.slug, '/account')}>
-            <UserRound aria-hidden />
-            Account & security
-          </Link>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <Link href={workspaceHref(context.organization.slug, '/account')}>
-            <MonitorSmartphone aria-hidden />
-            Sessions & devices
+            <UserRound aria-hidden className="text-muted-foreground" />
+            My profile
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />

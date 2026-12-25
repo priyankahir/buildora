@@ -32,6 +32,10 @@ export const ErrorCode = {
   INVALID_MFA_CODE: 'INVALID_MFA_CODE',
   /** The sign-in second step expired or was used up: start signing in again. */
   MFA_CHALLENGE_EXPIRED: 'MFA_CHALLENGE_EXPIRED',
+  /** Someone else changed the record since you loaded it (optimistic locking). Reload. */
+  VERSION_CONFLICT: 'VERSION_CONFLICT',
+  /** The action is not allowed in the record's current state (e.g. editing a booked unit's price). */
+  INVALID_STATE: 'INVALID_STATE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -60,4 +64,6 @@ export const errorStatus: Record<ErrorCode, number> = {
   MFA_REQUIRED: 403,
   INVALID_MFA_CODE: 400,
   MFA_CHALLENGE_EXPIRED: 400,
+  VERSION_CONFLICT: 409,
+  INVALID_STATE: 422,
 };

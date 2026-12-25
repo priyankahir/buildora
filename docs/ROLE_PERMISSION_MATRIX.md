@@ -1,7 +1,7 @@
 # Role & Permission Matrix
 
-Status: **Implemented (Phase 5, 2026-12-25)** except project-scoped grants, which arrive with
-projects in Phase 6. Role editor: Settings → Roles & permissions (`/organization/roles` API).
+Status: **Implemented (Phase 5, 2026-12-25); project-scoped grants implemented in Phase 6.1**
+(Settings → Members → Project access; `PUT /organization/members/{id}/project-roles`). Role editor: Settings → Roles & permissions (`/organization/roles` API).
 The permission cache is in-process and version-keyed (not Redis), see `TENANT_ISOLATION.md` §3.2.
 
 ## 1. Model

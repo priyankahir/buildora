@@ -2,7 +2,10 @@ import type { PermissionKey } from '@buildora/shared';
 
 export interface ResolvedGrants {
   roles: readonly string[];
+  /** Organization-wide permissions. */
   permissions: ReadonlySet<PermissionKey>;
+  /** Extra permissions per project (project-scoped roles). */
+  projectPermissions: ReadonlyMap<string, ReadonlySet<PermissionKey>>;
 }
 
 /**

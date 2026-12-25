@@ -1,4 +1,5 @@
 import * as yup from 'yup';
+import type { ProjectGrantDto } from './projects.js';
 import type { PermissionKey } from './permissions.js';
 
 /** URL slugs that could collide with app routes or look official. */
@@ -129,7 +130,10 @@ export interface OrganizationContextDto {
   settings: OrganizationSettingsDto;
   memberId: string;
   roles: string[];
+  /** Organization-wide permissions. */
   permissions: PermissionKey[];
+  /** Extra permissions that apply only inside specific projects (project-scoped roles). */
+  projectPermissions: Record<string, PermissionKey[]>;
 }
 
 export interface MemberDto {
@@ -140,6 +144,8 @@ export interface MemberDto {
   status: 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'REMOVED';
   roles: string[];
   roleIds: string[];
+  /** Roles granted only inside specific projects. */
+  projectGrants: ProjectGrantDto[];
   joinedAt: string | null;
 }
 

@@ -20,7 +20,10 @@ export interface TenantContext {
   /** Display name of the member, recorded as the actor in the audit log. */
   memberName: string;
   roles: readonly string[];
+  /** Organization-wide permissions. */
   permissions: ReadonlySet<PermissionKey>;
+  /** Extra permissions that apply only inside one project (see modules/authz/project-access.ts). */
+  projectPermissions: ReadonlyMap<string, ReadonlySet<PermissionKey>>;
   requestId: string | undefined;
   ip: string | null;
   userAgent: string | null;

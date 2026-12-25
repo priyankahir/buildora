@@ -9,6 +9,9 @@ Implementation map:
 - Membership check: `backend/src/modules/authz/organization-access.ts`, middleware `resolve-organization.ts`
 - Phase 5: `audit_logs` uses the standard tenant policy plus an append-only trigger; the MFA tables
   (`user_mfa_factors`, `user_recovery_codes`, `mfa_challenges`) are global auth tables like sessions.
+- Phase 6.1: `projects`, `buildings`, `floors`, `property_units`, `unit_charges` use the standard
+  policy and composite FKs. Project-scoped access: `modules/authz/project-access.ts`
+  (`assertProjectPermission` → 404 when the project is invisible, 403 when visible but not allowed).
 - Proof: `backend/src/database/__tests__/tenant-isolation.integration.test.ts` and
   `backend/src/modules/organizations/__tests__/organizations.integration.test.ts`
 

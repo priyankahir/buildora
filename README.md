@@ -18,7 +18,10 @@ organization in its own isolated workspace.
   http://localhost:3000/preview/workspace
 - Phase 4 (sign-in & onboarding): complete. Register, verify email, sign in, sessions,
   password reset, organizations with a 14-day trial, invitations and member management.
-- **Phase 5 (roles & security): complete.** Role editor, audit log, two-factor sign-in
+- **Phase 6.1 (projects & property inventory): complete.** Projects, towers/floors, units (incl.
+  bulk creation), pricing, availability chart, project-level access. Plus a responsive UI polish
+  pass and a My profile page.
+- Phase 5 (roles & security): complete. Role editor, audit log, two-factor sign-in
   (authenticator app + recovery codes), "require two-factor" setting, strict browser security policy.
 
 ## Trying it locally

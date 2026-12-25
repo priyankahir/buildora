@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { toPermissionSet } from '../authz.service.js';
 import { PermissionCache } from '../permission-cache.js';
 
-const grants = (keys: string[]) => ({ roles: ['Role'], permissions: toPermissionSet(keys) });
+const grants = (keys: string[]) => ({
+  roles: ['Role'],
+  permissions: toPermissionSet(keys),
+  projectPermissions: new Map(),
+});
 
 describe('PermissionCache', () => {
   it('is keyed by member AND version: a bumped version never reuses old grants', () => {

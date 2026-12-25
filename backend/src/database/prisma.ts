@@ -3,6 +3,8 @@ import { PrismaClient } from '../generated/prisma/client.js';
 import type { AppConfig } from '../config/env.js';
 
 export type { PrismaClient };
+/** Prisma namespace (Decimal for money, generated payload types) for modules. */
+export { Prisma } from '../generated/prisma/client.js';
 
 /**
  * The single place where a Prisma client is constructed.

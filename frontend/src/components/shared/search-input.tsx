@@ -13,6 +13,8 @@ interface SearchInputProps {
   debounceMs?: number;
   className?: string;
   'aria-label'?: string;
+  /** Longest accepted query; match the API's limit for this search (default 100). */
+  maxLength?: number;
 }
 
 export function SearchInput({
@@ -22,6 +24,7 @@ export function SearchInput({
   debounceMs = 300,
   className,
   'aria-label': ariaLabel = 'Search',
+  maxLength = 100,
 }: SearchInputProps) {
   const [draft, setDraft] = useState(value);
   const [syncedValue, setSyncedValue] = useState(value);
@@ -32,13 +35,15 @@ export function SearchInput({
 
   // Keep in sync when the parent resets the value (e.g. "Clear filters"):
   // adjust state during render instead of in an effect (React's recommended pattern).
+  // What we report is the TRIMMED draft: when that comes back, keep the draft as typed,
+  // or a pause after "Sky " would eat the space before the user types "Tower".
   if (value !== syncedValue) {
     setSyncedValue(value);
-    setDraft(value);
+    if (value !== draft.trim()) setDraft(value);
   }
 
   useEffect(() => {
-    if (draft === value) return;
+    if (draft.trim() === value) return;
     const timer = setTimeout(() => {
       onChangeRef.current(draft.trim());
     }, debounceMs);
@@ -61,8 +66,8 @@ export function SearchInput({
         }}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className="pr-8 pl-8"
-        maxLength={100}
+        className="pr-8 pl-8 [&::-webkit-search-cancel-button]:appearance-none"
+        maxLength={maxLength}
       />
       {draft ? (
         <button

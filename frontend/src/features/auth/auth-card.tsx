@@ -15,21 +15,21 @@ export function AuthCard({
   footer?: ReactNode;
 }) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-4 py-10">
+    <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-10 sm:py-16">
       <Link
         href="/login"
-        className="mb-6 flex items-center gap-2 text-lg font-semibold tracking-tight"
+        className="mb-6 flex items-center gap-2.5 rounded-md text-lg font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring sm:mb-8"
       >
         <BuildoraMark className="size-8" />
         Buildora
       </Link>
-      <div className="w-full max-w-sm rounded-lg border bg-card p-6">
-        <h1 className="text-lg font-semibold">{title}</h1>
-        {description ? <p className="mt-1 text-muted-foreground">{description}</p> : null}
-        <div className="mt-5">{children}</div>
+      <div className="w-full max-w-md rounded-lg border bg-card p-5 sm:p-8">
+        <h1 className="text-xl leading-tight font-semibold">{title}</h1>
+        {description ? <p className="mt-1.5 text-muted-foreground">{description}</p> : null}
+        <div className="mt-6">{children}</div>
       </div>
       {footer ? (
-        <div className="mt-4 text-center text-[13px] text-muted-foreground">{footer}</div>
+        <div className="mt-6 max-w-md text-center text-[13px] text-muted-foreground">{footer}</div>
       ) : null}
     </main>
   );

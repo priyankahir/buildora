@@ -35,17 +35,17 @@ export function OrganizationSwitcher({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className="max-w-56 gap-2 px-2"
+          className="max-w-44 min-w-0 shrink justify-start gap-2 px-1.5 sm:max-w-56"
           aria-label={`Organization: ${current.name}. Switch organization`}
         >
           <span className="flex size-6 shrink-0 items-center justify-center rounded bg-secondary text-[11px] font-semibold text-primary">
             {initials(current.name)}
           </span>
-          <span className="truncate font-medium">{current.name}</span>
-          <ChevronsUpDown aria-hidden className="text-muted-foreground" />
+          <span className="min-w-0 truncate font-medium">{current.name}</span>
+          <ChevronsUpDown aria-hidden className="ml-auto text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent align="start" className="w-72">
         <DropdownMenuLabel className="text-xs text-muted-foreground">
           Organizations
         </DropdownMenuLabel>
@@ -62,7 +62,7 @@ export function OrganizationSwitcher({
               <span className="flex size-6 shrink-0 items-center justify-center rounded bg-muted text-[11px] font-semibold">
                 {initials(org.name)}
               </span>
-              <span className="flex-1 truncate">{org.name}</span>
+              <span className="min-w-0 flex-1 truncate">{org.name}</span>
               {isCurrent ? <Check aria-hidden className="text-primary" /> : null}
             </DropdownMenuItem>
           );

@@ -57,6 +57,9 @@ export function ConfirmationDialog({
       await onConfirm();
       setTyped('');
       onOpenChange(false);
+    } catch {
+      // The caller already told the user (toast/inline). Keep the dialog open so they
+      // can retry or cancel, and do not leak an unhandled promise rejection.
     } finally {
       setPending(false);
     }

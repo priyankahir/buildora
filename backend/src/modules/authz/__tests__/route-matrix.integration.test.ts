@@ -77,7 +77,8 @@ describe.skipIf(!hasTestDatabase)('route × role permission matrix (AC-01)', () 
         const guard = route.guard;
         const expectedAllowed =
           guard?.kind === 'any-member' ||
-          (guard?.kind === 'permission' && guard.permissions.every((p) => held.has(p)));
+          ((guard?.kind === 'permission' || guard?.kind === 'scoped-permission') &&
+            guard.permissions.every((p) => held.has(p)));
         const res = await call(route, userId!);
         const allowed = res.status !== 403;
         if (allowed !== expectedAllowed) {

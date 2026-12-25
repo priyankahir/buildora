@@ -1,6 +1,16 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 awaiting go-ahead.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slice 6.1 done.**
+
+Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, 6.2 customers & CRM,
+6.3 bookings, 6.4 finance (demands, payments, allocations, GL foundation), 6.5 PDF documents,
+6.6 dashboard & "Load sample project".
+
+Phase 6.1 results: projects (plan limit, optimistic locking, archive), buildings with automatic
+floors, units (single and bulk), pricing with extra charges and an internal floor price, manual
+availability (available / blocked / not for sale), project-scoped role grants, availability chart,
+units table and project screens. Alongside it, a full UI polish pass (responsive shell, dialogs,
+scrollbars, sortable/paginated tables), a My profile page, and a backend review that fixed 9 bugs.
 
 Phase 5 results: role editor with escalation guards, audit log (same-transaction, append-only,
 screen with filters), two-factor authentication (authenticator app + recovery codes), organization

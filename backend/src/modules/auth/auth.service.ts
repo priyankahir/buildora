@@ -5,6 +5,7 @@ import {
   type MfaVerifyInput,
   type RegisterInput,
   type SessionDto,
+  type UpdateProfileInput,
 } from '@buildora/shared';
 import type { AppConfig } from '../../config/env.js';
 import { isUniqueViolation } from '../../database/errors.js';
@@ -101,9 +102,11 @@ export function createAuthService({ prisma, config, email, securityEvents, mfa }
         id: true,
         email: true,
         fullName: true,
+        phone: true,
         emailVerifiedAt: true,
         lastOrganizationId: true,
         mfaEnabled: true,
+        createdAt: true,
       },
     });
     if (!user) throw signInAgain();
@@ -111,9 +114,11 @@ export function createAuthService({ prisma, config, email, securityEvents, mfa }
       id: user.id,
       email: user.email,
       fullName: user.fullName,
+      phone: user.phone,
       emailVerified: user.emailVerifiedAt !== null,
       mfaEnabled: user.mfaEnabled,
       lastOrganizationId: user.lastOrganizationId,
+      createdAt: user.createdAt.toISOString(),
     };
   }
 
@@ -258,18 +263,23 @@ export function createAuthService({ prisma, config, email, securityEvents, mfa }
       }
       const valid = await verifyPassword(user.passwordHash, input.password);
       if (!valid || user.status !== 'ACTIVE') {
-        const failures = user.failedLoginCount + 1;
-        const lock = failures >= LOCKOUT_THRESHOLD;
-        await prisma.user.update({
+        // Atomic increment: parallel wrong passwords are all counted (no lost updates).
+        const { failedLoginCount: failures } = await prisma.user.update({
           where: { id: user.id },
-          data: lock
-            ? {
-                failedLoginCount: 0,
-                lockedUntil: new Date(now.getTime() + LOCKOUT_MINUTES * MINUTE),
-              }
-            : { failedLoginCount: failures },
-          select: { id: true },
+          data: { failedLoginCount: { increment: 1 } },
+          select: { failedLoginCount: true },
         });
+        const lock = failures >= LOCKOUT_THRESHOLD;
+        if (lock) {
+          await prisma.user.update({
+            where: { id: user.id },
+            data: {
+              failedLoginCount: 0,
+              lockedUntil: new Date(now.getTime() + LOCKOUT_MINUTES * MINUTE),
+            },
+            select: { id: true },
+          });
+        }
         await securityEvents.record(meta, {
           type: lock ? 'LOGIN_LOCKED_OUT' : 'LOGIN_FAILED',
           userId: user.id,
@@ -442,22 +452,29 @@ export function createAuthService({ prisma, config, email, securityEvents, mfa }
       if (!row || row.usedAt || row.expiresAt <= now || row.user.status !== 'ACTIVE')
         throw invalidLink();
       const passwordHash = await hashPassword(password);
-      await prisma.$transaction([
-        prisma.passwordResetToken.updateMany({
+      await prisma.$transaction(async (tx) => {
+        // Claim THIS link atomically first: the same link used twice at once works once.
+        const claimed = await tx.passwordResetToken.updateMany({
+          where: { tokenHash: sha256Hex(token), usedAt: null, expiresAt: { gt: now } },
+          data: { usedAt: now },
+        });
+        if (claimed.count !== 1) throw invalidLink();
+        // Any other outstanding reset links for this user stop working too.
+        await tx.passwordResetToken.updateMany({
           where: { userId: row.userId, usedAt: null },
           data: { usedAt: now },
-        }),
-        prisma.user.update({
+        });
+        await tx.user.update({
           where: { id: row.userId },
           // The link proved control of the mailbox, so the email counts as verified.
           data: { passwordHash, failedLoginCount: 0, lockedUntil: null, emailVerifiedAt: now },
           select: { id: true },
-        }),
-        prisma.userSession.updateMany({
+        });
+        await tx.userSession.updateMany({
           where: { userId: row.userId, revokedAt: null },
           data: { revokedAt: now, revokeReason: 'password_reset' },
-        }),
-      ]);
+        });
+      });
       await securityEvents.record(meta, { type: 'PASSWORD_RESET', userId: row.userId });
       await email.send(passwordChangedMessage(row.user.email, row.user.fullName));
     },
@@ -502,6 +519,22 @@ export function createAuthService({ prisma, config, email, securityEvents, mfa }
     },
 
     async getMe(userId: string): Promise<MeDto> {
+      return toMeDto(userId);
+    },
+
+    /**
+     * The signed-in user edits their own name and phone. `userId` always comes from the
+     * session, never from the request body; email changes are not supported here.
+     */
+    async updateProfile(userId: string, input: UpdateProfileInput): Promise<MeDto> {
+      const { count } = await prisma.user.updateMany({
+        where: { id: userId },
+        data: {
+          fullName: input.fullName,
+          ...(input.phone !== undefined ? { phone: input.phone } : {}),
+        },
+      });
+      if (count === 0) throw signInAgain();
       return toMeDto(userId);
     },
 

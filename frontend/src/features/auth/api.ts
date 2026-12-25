@@ -12,6 +12,7 @@ import type {
   RecoveryCodesDto,
   RegisterInput,
   SessionDto,
+  UpdateProfileInput,
 } from '@buildora/shared';
 import { ApiError, apiData, apiRequest } from '@/lib/api-client';
 
@@ -163,6 +164,22 @@ export function useChangePassword() {
     mutationFn: (input: { currentPassword: string; newPassword: string }) =>
       apiRequest<void>('/me/password', { method: 'POST', body: input }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.sessions }),
+  });
+}
+
+/**
+ * Save the signed-in user's name and phone (PATCH /me). The answer replaces the cached
+ * user, so the header and workspace show the new name straight away.
+ */
+export function useUpdateProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateProfileInput) =>
+      apiData<MeDto>('/me', { method: 'PATCH', body: input }),
+    onSuccess: async (me) => {
+      queryClient.setQueryData(authKeys.me, me);
+      await queryClient.invalidateQueries({ queryKey: authKeys.me, exact: true });
+    },
   });
 }
 

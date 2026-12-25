@@ -61,6 +61,7 @@ export function sampleWorkspace(
       memberId: 'm1',
       roles: [role.name],
       permissions: [...role.permissions] as PermissionKey[],
+      projectPermissions: {},
     },
   };
 }

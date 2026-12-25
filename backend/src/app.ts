@@ -29,6 +29,8 @@ import {
   publicInvitationRoutes,
 } from './modules/invitations/invitations.routes.js';
 import { createInvitationsService } from './modules/invitations/invitations.service.js';
+import { inventoryRoutes } from './modules/inventory/inventory.routes.js';
+import { createInventoryService } from './modules/inventory/inventory.service.js';
 import { meRoutes } from './modules/me/me.routes.js';
 import { createMfaService } from './modules/mfa/mfa.service.js';
 import { createMeService } from './modules/me/me.service.js';
@@ -40,6 +42,8 @@ import {
   organizationCreationRoutes,
 } from './modules/organizations/organizations.routes.js';
 import { createOrganizationsService } from './modules/organizations/organizations.service.js';
+import { projectsRoutes } from './modules/projects/projects.routes.js';
+import { createProjectsService } from './modules/projects/projects.service.js';
 import { permissionsRoutes, rolesRoutes } from './modules/roles/roles.routes.js';
 import { createRolesService } from './modules/roles/roles.service.js';
 import { createSecurityEventsService } from './modules/security-events/security-events.service.js';
@@ -106,6 +110,8 @@ export function createApp(deps: AppDependencies): Express {
   registry.mount(tenant, '/roles', rolesRoutes(rolesService));
   registry.mount(tenant, '/invitations', organizationInvitationRoutes(invitations));
   registry.mount(tenant, '/audit-logs', auditRoutes(createAuditService(prisma)));
+  registry.mount(tenant, '/projects', projectsRoutes(createProjectsService(prisma)));
+  registry.mount(tenant, '/', inventoryRoutes(createInventoryService(prisma)));
   const tenantRoutes: RegisteredRoute[] = registry.assertGuarded();
   app.locals['tenantRoutes'] = tenantRoutes;
 

@@ -24,7 +24,7 @@ import { visibleNavigation, visibleQuickCreate, workspaceHref } from './navigati
 export function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
-  const { context, permissions } = useWorkspace();
+  const { context, permissions, permissionsAnywhere } = useWorkspace();
   const slug = context.organization.slug;
 
   useEffect(() => {
@@ -51,15 +51,15 @@ export function GlobalSearch() {
     <>
       <Button
         variant="outline"
-        className="w-9 justify-start gap-2 px-2 text-muted-foreground sm:w-56"
+        className="w-8 shrink-0 justify-center gap-2 px-0 text-muted-foreground lg:w-60 lg:justify-start lg:px-2.5"
         onClick={() => {
           setOpen(true);
         }}
         aria-label="Search (Ctrl+K)"
       >
         <Search aria-hidden />
-        <span className="hidden flex-1 text-left sm:inline">Search…</span>
-        <kbd className="pointer-events-none hidden rounded border bg-muted px-1.5 font-mono text-[10px] sm:inline">
+        <span className="hidden flex-1 text-left font-normal lg:inline">Search…</span>
+        <kbd className="pointer-events-none hidden h-5 items-center rounded border bg-muted px-1.5 font-mono text-[10px] font-medium lg:inline-flex">
           Ctrl K
         </kbd>
       </Button>
@@ -72,9 +72,9 @@ export function GlobalSearch() {
         {/* This shadcn version's CommandDialog does not include <Command> itself. */}
         <Command>
           <CommandInput placeholder="Type a page or action…" />
-          <CommandList>
+          <CommandList className="max-h-[min(26rem,calc(100dvh-8rem))]">
             <CommandEmpty>No results.</CommandEmpty>
-            {visibleNavigation(permissions).map((section) => (
+            {visibleNavigation(permissionsAnywhere).map((section) => (
               <CommandGroup key={section.label} heading={section.label}>
                 {section.items.map((item) => (
                   <CommandItem

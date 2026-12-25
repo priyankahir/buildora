@@ -46,6 +46,27 @@ describe('AppShell', () => {
     expect(screen.queryByRole('link', { name: 'Roles & Permissions' })).not.toBeInTheDocument();
   });
 
+  it('lists Projects for a member whose only access is a project-scoped role', () => {
+    const base = sampleWorkspace('ORG_OWNER');
+    const workspace = {
+      ...base,
+      context: {
+        ...base.context,
+        permissions: [],
+        projectPermissions: { p1: ['project.view' as const, 'property.view' as const] },
+      },
+    };
+    render(
+      <TooltipProvider>
+        <AppShell workspace={workspace} onOrganizationChange={vi.fn()}>
+          <h1>Page content</h1>
+        </AppShell>
+      </TooltipProvider>,
+    );
+    expect(screen.getByRole('link', { name: 'Projects' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Roles & Permissions' })).not.toBeInTheDocument();
+  });
+
   it('switches organization through the switcher', async () => {
     const user = userEvent.setup();
     const onOrganizationChange = vi.fn();

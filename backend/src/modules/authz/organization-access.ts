@@ -65,6 +65,7 @@ export async function verifyOrganizationAccess(
     memberName: check.membership.memberName,
     roles: check.grants.roles,
     permissions: check.grants.permissions,
+    projectPermissions: check.grants.projectPermissions,
     requestId: meta.requestId ?? undefined,
     ip: meta.ip,
     userAgent: meta.userAgent,

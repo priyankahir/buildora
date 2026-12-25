@@ -46,7 +46,7 @@ model User {
   updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships          OrganizationMember[]
-  createdOrganizations Organization[]       @relation("OrganizationCreatedBy")
+  createdOrganizations Organization[]           @relation("OrganizationCreatedBy")
   sessions             UserSession[]
   mfaFactor            UserMfaFactor?
   recoveryCodes        UserRecoveryCode[]
@@ -78,13 +78,14 @@ model Organization {
   createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  createdBy User                  @relation("OrganizationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdBy    User                      @relation("OrganizationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
   settings     OrganizationSettings?
   subscription OrganizationSubscription?
   members      OrganizationMember[]
   roles        Role[]
   invitations  OrganizationInvitation[]
   auditLogs    AuditLog[]
+  projects     Project[]
 
   @@map("organizations")
 }
@@ -128,10 +129,11 @@ model OrganizationMember {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
-  roles        MemberRole[]
+  organization    Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user            User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roles           MemberRole[]
   invitationsSent OrganizationInvitation[]
+  projectsCreated Project[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -187,21 +189,231 @@ model RolePermission {
   @@map("role_permissions")
 }
 
-/// A role granted to a membership. Project-scoped grants (project_id) arrive with projects.
+/// A role granted to a membership: organization-wide (project_id NULL) or only inside
+/// one project. Duplicate org-wide grants are prevented by the members service.
 model MemberRole {
   id             String   @id @default(uuid(7)) @db.Uuid
   organizationId String   @map("organization_id") @db.Uuid
   memberId       String   @map("member_id") @db.Uuid
   roleId         String   @map("role_id") @db.Uuid
+  projectId      String?  @map("project_id") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
-  role   Role               @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  member  OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+  role    Role               @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project Project?           @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
 
-  @@unique([memberId, roleId])
+  @@unique([memberId, roleId, projectId])
   @@unique([organizationId, id])
   @@index([organizationId, roleId])
+  @@index([organizationId, projectId])
   @@map("member_roles")
+}
+
+// ─── Projects & property inventory (tenant-owned, Phase 6.1) ─────────────────────
+
+enum ProjectType {
+  RESIDENTIAL
+  COMMERCIAL
+  MIXED_USE
+  PLOTTED
+  VILLAS
+}
+
+enum ProjectStatus {
+  PLANNING
+  UNDER_CONSTRUCTION
+  READY_TO_MOVE
+  COMPLETED
+}
+
+model Project {
+  id                     String        @id @default(uuid(7)) @db.Uuid
+  organizationId         String        @map("organization_id") @db.Uuid
+  code                   String        @db.VarChar(20)
+  name                   String        @db.VarChar(200)
+  projectType            ProjectType   @map("project_type")
+  status                 ProjectStatus @default(PLANNING)
+  addressLine            String?       @map("address_line") @db.VarChar(300)
+  city                   String?       @db.VarChar(100)
+  state                  String?       @db.VarChar(100)
+  pincode                String?       @db.VarChar(10)
+  reraNumber             String?       @map("rera_number") @db.VarChar(50)
+  launchDate             DateTime?     @map("launch_date") @db.Date
+  expectedCompletionDate DateTime?     @map("expected_completion_date") @db.Date
+  description            String?       @db.VarChar(2000)
+  /// Archived projects are hidden and read-only; they never count towards plan limits.
+  archivedAt             DateTime?     @map("archived_at") @db.Timestamptz(3)
+  createdByMemberId      String        @map("created_by_member_id") @db.Uuid
+  /// Optimistic locking: every update must send the version it read.
+  version                Int           @default(1)
+  createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdBy    OrganizationMember @relation(fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  buildings    Building[]
+  memberRoles  MemberRole[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, id])
+  @@index([organizationId, archivedAt])
+  @@map("projects")
+}
+
+enum BuildingKind {
+  TOWER
+  WING
+  BLOCK
+  SECTOR
+  ROW
+}
+
+/// Tower / wing / block (flats), sector (plots) or row (villas). Every unit belongs to
+/// a building and a floor, so the database can verify the whole chain.
+model Building {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  projectId      String       @map("project_id") @db.Uuid
+  name           String       @db.VarChar(100)
+  code           String       @db.VarChar(20)
+  kind           BuildingKind
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project Project        @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  floors  Floor[]
+  units   PropertyUnit[]
+
+  @@unique([organizationId, projectId, code])
+  @@unique([organizationId, id])
+  @@unique([organizationId, projectId, id])
+  @@map("buildings")
+}
+
+model Floor {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  projectId      String   @map("project_id") @db.Uuid
+  buildingId     String   @map("building_id") @db.Uuid
+  /// 0 = ground, negative = basements.
+  level          Int
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  building Building       @relation(fields: [organizationId, projectId, buildingId], references: [organizationId, projectId, id], onDelete: Cascade, onUpdate: Restrict)
+  units    PropertyUnit[]
+
+  @@unique([buildingId, level])
+  @@unique([organizationId, id])
+  @@unique([organizationId, buildingId, id])
+  @@map("floors")
+}
+
+enum UnitType {
+  APARTMENT
+  PENTHOUSE
+  SHOP
+  OFFICE
+  PLOT
+  VILLA
+  ROW_HOUSE
+  OTHER
+}
+
+enum AreaUnit {
+  SQFT
+  SQM
+  SQYD
+}
+
+enum Facing {
+  NORTH
+  SOUTH
+  EAST
+  WEST
+  NORTH_EAST
+  NORTH_WEST
+  SOUTH_EAST
+  SOUTH_WEST
+}
+
+/// ON_HOLD / BOOKED / SOLD are set only by the booking workflow (Phase 6.3).
+/// Never-booked units may be deleted; bookings reference units with ON DELETE RESTRICT.
+enum UnitStatus {
+  AVAILABLE
+  BLOCKED
+  ON_HOLD
+  BOOKED
+  SOLD
+  NOT_FOR_SALE
+}
+
+model PropertyUnit {
+  id               String     @id @default(uuid(7)) @db.Uuid
+  organizationId   String     @map("organization_id") @db.Uuid
+  projectId        String     @map("project_id") @db.Uuid
+  buildingId       String     @map("building_id") @db.Uuid
+  floorId          String     @map("floor_id") @db.Uuid
+  unitNumber       String     @map("unit_number") @db.VarChar(30)
+  unitType         UnitType   @map("unit_type")
+  configuration    String?    @db.VarChar(30)
+  carpetArea       Decimal?   @map("carpet_area") @db.Decimal(12, 3)
+  builtUpArea      Decimal?   @map("built_up_area") @db.Decimal(12, 3)
+  superBuiltUpArea Decimal?   @map("super_built_up_area") @db.Decimal(12, 3)
+  plotArea         Decimal?   @map("plot_area") @db.Decimal(12, 3)
+  areaUnit         AreaUnit   @default(SQFT) @map("area_unit")
+  facing           Facing?
+  basePrice        Decimal    @map("base_price") @db.Decimal(18, 2)
+  baseGstRate      Decimal    @default(0) @map("base_gst_rate") @db.Decimal(5, 2)
+  /// Internal minimum price (visible only with property.pricing.view).
+  floorPrice       Decimal?   @map("floor_price") @db.Decimal(18, 2)
+  status           UnitStatus @default(AVAILABLE)
+  statusReason     String?    @map("status_reason") @db.VarChar(300)
+  notes            String?    @db.VarChar(1000)
+  version          Int        @default(1)
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  building Building     @relation(fields: [organizationId, projectId, buildingId], references: [organizationId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  floor    Floor        @relation(fields: [organizationId, buildingId, floorId], references: [organizationId, buildingId, id], onDelete: Restrict, onUpdate: Restrict)
+  charges  UnitCharge[]
+
+  @@unique([organizationId, buildingId, unitNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, projectId, status])
+  @@index([organizationId, buildingId, floorId])
+  @@map("property_units")
+}
+
+enum ChargeType {
+  FLOOR_RISE
+  PLC
+  PARKING
+  CLUB_MEMBERSHIP
+  MAINTENANCE_DEPOSIT
+  LEGAL
+  DEVELOPMENT
+  OTHER
+}
+
+/// Extra charges on top of the base price. Bookings (6.3) copy them, so later price
+/// changes never alter a signed booking.
+model UnitCharge {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  unitId         String     @map("unit_id") @db.Uuid
+  chargeType     ChargeType @map("charge_type")
+  label          String     @db.VarChar(100)
+  amount         Decimal    @db.Decimal(18, 2)
+  gstRate        Decimal    @default(0) @map("gst_rate") @db.Decimal(5, 2)
+  sortOrder      Int        @default(0) @map("sort_order")
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  unit PropertyUnit @relation(fields: [organizationId, unitId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, unitId])
+  @@map("unit_charges")
 }
 
 // ─── Security events (append-only; app role may INSERT only) ────────────────────

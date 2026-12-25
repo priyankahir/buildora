@@ -165,6 +165,16 @@ membership (user-in-org), not to a global user.
 ## 5. Integrity-critical tables
 
 ### 5.1 Property hierarchy
+
+**As built in Phase 6.1:** `projects → buildings → floors → property_units` (+ `unit_charges`).
+Every unit has a building and a floor (plots and villas use a sector/row "building" with a ground
+level), so composite foreign keys `(organization_id, project_id, building_id)` and
+`(organization_id, building_id, floor_id)` let the database guarantee the whole chain. Project
+phases and organization-configurable property types are deferred (unit types are an enum). CHECK
+constraints: areas > 0 and carpet ≤ built-up ≤ super built-up; prices ≥ 0; GST 0–100; floor levels
+−5…150. Never-booked units may be deleted (bookings will reference units ON DELETE RESTRICT).
+`member_roles.project_id` (nullable, composite FK to projects) holds project-scoped grants; a trigger
+prevents duplicate organization-wide grants. Original design:
 `projects → project_phases → buildings (tower/block/wing/row) → floors → property_units`.
 Plots and villas attach directly to a phase (`building_id` NULL, `floor_id` NULL).
 

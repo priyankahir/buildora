@@ -46,11 +46,32 @@ export const AUDIT_ACTIONS = [
   'role.created',
   'role.updated',
   'role.deleted',
+  'member.project_roles_changed',
+  'project.created',
+  'project.updated',
+  'project.archived',
+  'building.created',
+  'building.updated',
+  'building.deleted',
+  'unit.created',
+  'units.bulk_created',
+  'unit.updated',
+  'unit.pricing_changed',
+  'unit.status_changed',
+  'unit.deleted',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export const AUDIT_ENTITY_TYPES = ['organization', 'member', 'invitation', 'role'] as const;
+export const AUDIT_ENTITY_TYPES = [
+  'organization',
+  'member',
+  'invitation',
+  'role',
+  'project',
+  'building',
+  'unit',
+] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
 /** Human-readable labels for the audit log screen. */
@@ -67,6 +88,19 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'role.created': 'Role created',
   'role.updated': 'Role updated',
   'role.deleted': 'Role deleted',
+  'member.project_roles_changed': 'Project access changed',
+  'project.created': 'Project created',
+  'project.updated': 'Project updated',
+  'project.archived': 'Project archived',
+  'building.created': 'Building added',
+  'building.updated': 'Building updated',
+  'building.deleted': 'Building deleted',
+  'unit.created': 'Unit added',
+  'units.bulk_created': 'Units added in bulk',
+  'unit.updated': 'Unit details updated',
+  'unit.pricing_changed': 'Unit price changed',
+  'unit.status_changed': 'Unit availability changed',
+  'unit.deleted': 'Unit deleted',
 };
 
 export type AuditValue = string | number | boolean | null | string[];

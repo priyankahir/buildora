@@ -72,6 +72,11 @@ Deliberate differences from the original design below:
   components use inline style attributes (inline CSS cannot run code). All pages render per request.
 - **Rate limits**: `/me/password` and `/me/mfa/*` now use the strict auth limiter (20 / 15 min / IP).
 - **Permission denials** on tenant routes are written to `security_events` (`PERMISSION_DENIED`).
+- **Review hardening (Phase 6.1 review):** each MFA sign-in attempt is reserved atomically before
+  the code is checked, so parallel guesses cannot exceed 5 per challenge; the access log masks the
+  invitation token in `/invitations/{token}` URLs and `token=` query values; unit changes take a
+  row lock before their state checks; a price editor without `property.pricing.view` keeps the
+  existing internal floor price; access to an archived project can be removed (not granted).
 
 ## 3. Authorization
 

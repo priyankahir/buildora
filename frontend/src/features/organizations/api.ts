@@ -29,6 +29,7 @@ export const orgKeys = {
   context: (orgId: string) => ['org', orgId, 'context'] as const,
   members: (orgId: string, cursor?: string) =>
     ['org', orgId, 'members', cursor ?? 'first'] as const,
+  allMembers: (orgId: string) => ['org', orgId, 'members', 'all'] as const,
   roles: (orgId: string) => ['org', orgId, 'roles'] as const,
   invitations: (orgId: string) => ['org', orgId, 'invitations'] as const,
   auditLogs: (orgId: string, filters: object) => ['org', orgId, 'audit-logs', filters] as const,
@@ -76,6 +77,38 @@ export function useMembers(organizationId: string, cursor?: string) {
         query: { pageSize: 50, cursor },
       }),
     placeholderData: (previous) => previous,
+  });
+}
+
+/** Largest page the API accepts (MAX_PAGE_SIZE in @buildora/shared). */
+const MEMBERS_PAGE_SIZE = 100;
+/** Safety stop: 50 pages × 100 = 5,000 members, far beyond a real organization. */
+const MEMBERS_MAX_PAGES = 50;
+
+/**
+ * Every member of the organization (follows the cursor until the last page), for
+ * screens that search, sort and paginate the full list in the browser. Member
+ * lists are small (tens to a few hundred people), so this is cheaper and simpler
+ * than a server round-trip per sort or page.
+ */
+export function useAllMembers(organizationId: string, enabled = true) {
+  return useQuery({
+    queryKey: orgKeys.allMembers(organizationId),
+    queryFn: async () => {
+      const all: MemberDto[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < MEMBERS_MAX_PAGES; page++) {
+        const res = await apiRequest<{ data: MemberDto[]; meta: CursorPageMeta }>(
+          '/organization/members',
+          { organizationId, query: { pageSize: MEMBERS_PAGE_SIZE, cursor } },
+        );
+        all.push(...res.data);
+        if (!res.meta.hasMore || !res.meta.nextCursor) break;
+        cursor = res.meta.nextCursor;
+      }
+      return all;
+    },
+    enabled,
   });
 }
 
@@ -173,14 +206,22 @@ export function useDeleteRole(organizationId: string) {
 
 export type AuditLogFilters = Pick<AuditLogQuery, 'action' | 'entityType'>;
 
-/** Audit log, newest first, loaded page by page ("Load more"). */
-export function useAuditLogs(organizationId: string, filters: AuditLogFilters, enabled: boolean) {
+/**
+ * Audit log, newest first, loaded page by page (cursor). Each loaded page is kept,
+ * so the screen can page back without refetching. The page size is part of the key.
+ */
+export function useAuditLogs(
+  organizationId: string,
+  filters: AuditLogFilters,
+  enabled: boolean,
+  pageSize = 25,
+) {
   return useInfiniteQuery({
-    queryKey: orgKeys.auditLogs(organizationId, filters),
+    queryKey: orgKeys.auditLogs(organizationId, { ...filters, pageSize }),
     queryFn: ({ pageParam }) =>
       apiRequest<{ data: AuditLogDto[]; meta: CursorPageMeta }>('/organization/audit-logs', {
         organizationId,
-        query: { pageSize: 25, cursor: pageParam, ...filters },
+        query: { pageSize, cursor: pageParam, ...filters },
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.meta.nextCursor ?? undefined,
@@ -195,5 +236,18 @@ export function useUpdateSecuritySettings(organizationId: string) {
       body: input,
       organizationId,
     }),
+  );
+}
+
+/** Roles a member holds only inside one project (empty list = no access to it). */
+export function useSetProjectRoles(organizationId: string) {
+  return useOrgMutation(
+    organizationId,
+    (vars: { memberId: string; projectId: string; roleIds: string[] }) =>
+      apiRequest<void>(`/organization/members/${vars.memberId}/project-roles`, {
+        method: 'PUT',
+        body: { projectId: vars.projectId, roleIds: vars.roleIds },
+        organizationId,
+      }),
   );
 }

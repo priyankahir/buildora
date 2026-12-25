@@ -15,6 +15,17 @@ export function resolveRequestId(req: IncomingMessage, res: ServerResponse): str
 }
 
 /**
+ * Remove secrets that travel in URLs before they are logged: the invitation token is
+ * part of the path (/invitations/{token}), and `token=` query values are masked too.
+ */
+export function redactUrl(url: unknown): unknown {
+  if (typeof url !== 'string') return url;
+  return url
+    .replace(/(\/v1\/invitations\/)[A-Za-z0-9_-]{16,}/g, '$1[REDACTED]')
+    .replace(/([?&](?:token|code)=)[^&#]*/gi, '$1[REDACTED]');
+}
+
+/**
  * Structured access log + request id (`req.id`) for correlation across logs,
  * error responses and (later) audit records.
  */
@@ -33,7 +44,7 @@ export function requestLogger(logger: Logger) {
       req: (req: { id: unknown; method: unknown; url: unknown }) => ({
         id: req.id,
         method: req.method,
-        url: req.url,
+        url: redactUrl(req.url),
       }),
     },
   });

@@ -34,18 +34,41 @@ export async function findActiveMembership(
   };
 }
 
-/** Role names and permission keys granted to a member (org-wide grants). */
+/**
+ * A member's grants: organization-wide roles (project_id NULL) and roles that apply
+ * only inside one project.
+ */
 export async function findMemberGrants(
   tx: TenantTx,
   organizationId: string,
   memberId: string,
-): Promise<{ roles: string[]; permissionKeys: string[] }> {
+): Promise<{
+  roles: string[];
+  permissionKeys: string[];
+  projectGrants: { projectId: string; permissionKeys: string[] }[];
+}> {
   const grants = await tx.memberRole.findMany({
     where: { organizationId, memberId },
-    select: { role: { select: { name: true, permissions: { select: { permissionKey: true } } } } },
+    select: {
+      projectId: true,
+      role: { select: { name: true, permissions: { select: { permissionKey: true } } } },
+    },
   });
+  const orgWide = grants.filter((g) => g.projectId === null);
+  const byProject = new Map<string, string[]>();
+  for (const g of grants) {
+    if (g.projectId === null) continue;
+    byProject.set(g.projectId, [
+      ...(byProject.get(g.projectId) ?? []),
+      ...g.role.permissions.map((p) => p.permissionKey),
+    ]);
+  }
   return {
-    roles: grants.map((g) => g.role.name).sort(),
-    permissionKeys: grants.flatMap((g) => g.role.permissions.map((p) => p.permissionKey)),
+    roles: orgWide.map((g) => g.role.name).sort(),
+    permissionKeys: orgWide.flatMap((g) => g.role.permissions.map((p) => p.permissionKey)),
+    projectGrants: [...byProject].map(([projectId, permissionKeys]) => ({
+      projectId,
+      permissionKeys,
+    })),
   };
 }

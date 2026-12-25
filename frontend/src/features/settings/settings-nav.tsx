@@ -22,18 +22,18 @@ export function SettingsNav() {
   const tabs = TABS.filter((t) => permissions.has(t.permission));
   if (tabs.length === 0) return null;
   return (
-    <nav aria-label="Settings" className="-mx-1 overflow-x-auto border-b">
-      <ul className="flex min-w-max gap-1 px-1">
+    <nav aria-label="Settings" className="scrollbar-none overflow-x-auto overscroll-x-contain">
+      <ul className="flex w-max min-w-full gap-1 border-b">
         {tabs.map((tab) => {
           const href = workspaceHref(slug, tab.path);
-          const active = pathname === href;
+          const active = pathname === href || pathname.startsWith(`${href}/`);
           return (
             <li key={tab.path}>
               <Link
                 href={href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  '-mb-px inline-flex h-10 items-center border-b-2 px-3 text-[13px] font-medium transition-colors',
+                  '-mb-px inline-flex h-10 items-center rounded-t-md border-b-2 px-3 text-[13px] font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
                   active
                     ? 'border-primary text-foreground'
                     : 'border-transparent text-muted-foreground hover:text-foreground',

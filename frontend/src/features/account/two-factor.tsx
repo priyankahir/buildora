@@ -28,6 +28,7 @@ import {
 } from '@/features/auth/api';
 import { ApiError } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
+import { SettingsCard } from './settings-card';
 
 /** Recovery codes, shown exactly once, with copy and download. */
 export function RecoveryCodes({ codes }: { codes: string[] }) {
@@ -249,8 +250,8 @@ function SensitiveActionDialog({
   );
 }
 
-/** Account → Two-factor authentication. */
-export function TwoFactorCard() {
+/** Account → Two-factor authentication. Also shown by the workspace gate when an org requires it. */
+export function TwoFactorCard({ headingLevel = 'h3' }: { headingLevel?: 'h2' | 'h3' } = {}) {
   const status = useMfaStatus();
   const begin = useBeginMfaSetup();
   const [setup, setSetup] = useState<SetupState>(null);
@@ -269,9 +270,12 @@ export function TwoFactorCard() {
   };
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-base font-medium">Two-factor authentication</h2>
-      <div className="rounded-lg border bg-card p-5">
+    <SettingsCard
+      title="Two-factor authentication"
+      description="An extra sign-in step using an authenticator app on your phone."
+      headingLevel={headingLevel}
+    >
+      <div>
         {status.isPending ? (
           <Skeleton className="h-12" />
         ) : status.isError ? (
@@ -345,6 +349,6 @@ export function TwoFactorCard() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </section>
+    </SettingsCard>
   );
 }

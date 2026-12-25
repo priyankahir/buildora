@@ -1,10 +1,10 @@
 'use client';
 
-import { Laptop, Loader2 } from 'lucide-react';
+import { Laptop, Loader2, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { changePasswordSchema } from '@buildora/shared';
-import { PageHeader } from '@/components/shared/page-header';
+import { StatusBadge } from '@/components/shared/status-badge';
 import { ErrorState } from '@/components/shared/states';
 import { TextField } from '@/components/shared/form/form-fields';
 import { applyServerFieldErrors, useYupForm } from '@/components/shared/form/use-yup-form';
@@ -16,13 +16,12 @@ import {
   useRevokeSession,
   useSessions,
 } from '@/features/auth/api';
-import { useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
-import { TwoFactorCard } from './two-factor';
+import { SettingsCard } from './settings-card';
 
 /** A readable device name from the browser's user-agent string. */
-function describeDevice(userAgent: string | null): string {
+export function describeDevice(userAgent: string | null): string {
   if (!userAgent) return 'Unknown device';
   const browser = /Edg\//.test(userAgent)
     ? 'Edge'
@@ -47,11 +46,100 @@ function describeDevice(userAgent: string | null): string {
   return `${browser} on ${os}`;
 }
 
-export function AccountSecurity() {
-  const { user } = useWorkspace();
+const isMobile = (userAgent: string | null) => !!userAgent && /Android|iPhone|iPad/.test(userAgent);
+
+/** Security → Signed-in devices (sign out one, or all others). */
+export function SignedInDevices() {
   const sessions = useSessions();
   const revoke = useRevokeSession();
   const revokeOthers = useRevokeOtherSessions();
+
+  return (
+    <SettingsCard
+      title="Signed-in devices"
+      description="Devices where your account is signed in. Sign out any you don’t recognise."
+      bodyClassName="p-0 sm:p-0"
+      actions={
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={revokeOthers.isPending || (sessions.data?.length ?? 0) < 2}
+          onClick={() =>
+            revokeOthers.mutate(undefined, {
+              onSuccess: (r) =>
+                toast.success(`Signed out ${r.revoked} other device${r.revoked === 1 ? '' : 's'}`),
+              onError: (e) =>
+                toast.error(e instanceof ApiError ? e.message : 'Could not sign out devices.'),
+            })
+          }
+        >
+          {revokeOthers.isPending ? <Loader2 className="animate-spin" aria-hidden /> : null}
+          Sign out other devices
+        </Button>
+      }
+    >
+      {sessions.isPending ? (
+        <div className="space-y-2 p-4" aria-busy="true" aria-label="Loading devices">
+          <Skeleton className="h-12" />
+          <Skeleton className="h-12" />
+        </div>
+      ) : sessions.isError ? (
+        <ErrorState onRetry={() => void sessions.refetch()} />
+      ) : (
+        <ul className="divide-y" aria-label="Signed-in devices">
+          {sessions.data.map((s) => {
+            const Icon = isMobile(s.userAgent) ? Smartphone : Laptop;
+            return (
+              <li
+                key={s.id}
+                className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                  <Icon aria-hidden className="size-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+                    <span className="break-words">{describeDevice(s.userAgent)}</span>
+                    {s.current ? (
+                      <StatusBadge status="CURRENT" tone="success" label="This device" />
+                    ) : null}
+                  </p>
+                  <p className="text-xs break-all text-muted-foreground">
+                    Last active {formatDate(s.lastSeenAt, { withTime: true })}
+                    {s.ip ? ` · ${s.ip}` : ''}
+                  </p>
+                </div>
+                {s.current ? null : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto"
+                    disabled={revoke.isPending}
+                    aria-label={`Sign out ${describeDevice(s.userAgent)}`}
+                    onClick={() =>
+                      revoke.mutate(s.id, {
+                        onSuccess: () => toast.success('Device signed out'),
+                        onError: (e) =>
+                          toast.error(
+                            e instanceof ApiError ? e.message : 'Could not sign out the device.',
+                          ),
+                      })
+                    }
+                  >
+                    Sign out
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </SettingsCard>
+  );
+}
+
+/** Security → Change password (other devices are signed out afterwards). */
+export function ChangePasswordCard() {
   const change = useChangePassword();
   const [formError, setFormError] = useState<string | null>(null);
   const form = useYupForm(changePasswordSchema, {
@@ -59,123 +147,58 @@ export function AccountSecurity() {
   });
 
   return (
-    <div className="max-w-3xl space-y-8">
-      <PageHeader title="Account & security" description={`${user.fullName} · ${user.email}`} />
-
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-medium">Signed-in devices</h2>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={revokeOthers.isPending || (sessions.data?.length ?? 0) < 2}
-            onClick={() =>
-              revokeOthers.mutate(undefined, {
-                onSuccess: (r) =>
-                  toast.success(
-                    `Signed out ${r.revoked} other device${r.revoked === 1 ? '' : 's'}`,
-                  ),
-              })
+    <SettingsCard
+      title="Change password"
+      description="After changing it, your other devices are signed out."
+    >
+      <form
+        noValidate
+        className="grid max-w-md gap-4"
+        onSubmit={form.handleSubmit(async (values) => {
+          setFormError(null);
+          try {
+            await change.mutateAsync(values);
+            toast.success('Password changed. Other devices were signed out.');
+            form.reset();
+          } catch (e) {
+            if (e instanceof ApiError && e.details.length > 0) {
+              const rest = applyServerFieldErrors(form, e.details);
+              if (rest.length > 0) setFormError(rest.join(' '));
+            } else {
+              setFormError(e instanceof ApiError ? e.message : 'Could not change the password.');
             }
-          >
-            Sign out other devices
-          </Button>
-        </div>
-        <div className="rounded-lg border bg-card">
-          {sessions.isPending ? (
-            <div className="space-y-2 p-4">
-              <Skeleton className="h-10" />
-              <Skeleton className="h-10" />
-            </div>
-          ) : sessions.isError ? (
-            <ErrorState onRetry={() => void sessions.refetch()} />
-          ) : (
-            <ul className="divide-y">
-              {sessions.data.map((s) => (
-                <li key={s.id} className="flex items-center gap-3 px-4 py-3">
-                  <Laptop aria-hidden className="size-5 text-muted-foreground" />
-                  <div className="flex-1">
-                    <p className="font-medium">
-                      {describeDevice(s.userAgent)}
-                      {s.current ? (
-                        <span className="ml-2 text-xs font-normal text-success-text">
-                          This device
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Last active {formatDate(s.lastSeenAt, { withTime: true })}
-                      {s.ip ? ` · ${s.ip}` : ''}
-                    </p>
-                  </div>
-                  {s.current ? null : (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={revoke.isPending}
-                      onClick={() =>
-                        revoke.mutate(s.id, { onSuccess: () => toast.success('Device signed out') })
-                      }
-                    >
-                      Sign out
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      <TwoFactorCard />
-
-      <section className="space-y-3">
-        <h2 className="text-base font-medium">Change password</h2>
-        <form
-          noValidate
-          className="grid max-w-sm gap-4 rounded-lg border bg-card p-5"
-          onSubmit={form.handleSubmit(async (values) => {
-            setFormError(null);
-            try {
-              await change.mutateAsync(values);
-              toast.success('Password changed. Other devices were signed out.');
-              form.reset();
-            } catch (e) {
-              if (e instanceof ApiError && e.details.length > 0)
-                applyServerFieldErrors(form, e.details);
-              else
-                setFormError(e instanceof ApiError ? e.message : 'Could not change the password.');
-            }
-          })}
-        >
-          <TextField
-            control={form.control}
-            name="currentPassword"
-            label="Current password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-          <TextField
-            control={form.control}
-            name="newPassword"
-            label="New password"
-            type="password"
-            autoComplete="new-password"
-            required
-            hint="At least 10 characters."
-          />
-          {formError ? (
-            <p role="alert" className="text-[13px] text-danger-text">
-              {formError}
-            </p>
-          ) : null}
-          <Button type="submit" disabled={form.formState.isSubmitting}>
+          }
+        })}
+      >
+        <TextField
+          control={form.control}
+          name="currentPassword"
+          label="Current password"
+          type="password"
+          autoComplete="current-password"
+          required
+        />
+        <TextField
+          control={form.control}
+          name="newPassword"
+          label="New password"
+          type="password"
+          autoComplete="new-password"
+          required
+          hint="At least 10 characters."
+        />
+        {formError ? (
+          <p role="alert" className="text-[13px] text-danger-text">
+            {formError}
+          </p>
+        ) : null}
+        <div>
+          <Button type="submit" className="w-full sm:w-auto" disabled={form.formState.isSubmitting}>
             {form.formState.isSubmitting ? <Loader2 className="animate-spin" aria-hidden /> : null}
             Change password
           </Button>
-        </form>
-      </section>
-    </div>
+        </div>
+      </form>
+    </SettingsCard>
   );
 }

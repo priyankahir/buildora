@@ -17,7 +17,14 @@ export interface WorkspaceValue {
 }
 
 interface WorkspaceState extends WorkspaceValue {
+  /** Organization-wide permissions. */
   permissions: ReadonlySet<PermissionKey>;
+  /**
+   * Permissions held organization-wide OR in at least one project (project-scoped
+   * roles). Use it to decide whether a module is reachable at all (navigation): a
+   * member with access to one project only must still find "Projects".
+   */
+  permissionsAnywhere: ReadonlySet<PermissionKey>;
 }
 
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
@@ -30,7 +37,14 @@ export function WorkspaceProvider({
   children: ReactNode;
 }) {
   const state = useMemo<WorkspaceState>(
-    () => ({ ...value, permissions: new Set(value.context.permissions) }),
+    () => ({
+      ...value,
+      permissions: new Set(value.context.permissions),
+      permissionsAnywhere: new Set([
+        ...value.context.permissions,
+        ...Object.values(value.context.projectPermissions).flat(),
+      ]),
+    }),
     [value],
   );
   return <WorkspaceContext.Provider value={state}>{children}</WorkspaceContext.Provider>;

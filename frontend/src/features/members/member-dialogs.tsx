@@ -18,7 +18,7 @@ import { useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
 
 /** Checkbox list of roles. Roles granting permissions you lack are disabled (the API enforces too). */
-function RolePicker({
+export function RolePicker({
   roles,
   value,
   onChange,

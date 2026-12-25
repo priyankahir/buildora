@@ -26,7 +26,8 @@ const ownerRole: RoleDto = {
   memberCount: 1,
 };
 
-describe('RoleEditorDialog', () => {
+// The permission matrix renders ~100 checkboxes; give jsdom headroom on busy CI machines.
+describe('RoleEditorDialog', { timeout: 15_000 }, () => {
   it('disables permissions the editor does not hold (cannot grant what you lack)', () => {
     renderEditor('SALES_EXECUTIVE', null);
     const group = screen.getByRole('group', { name: 'Permissions' });

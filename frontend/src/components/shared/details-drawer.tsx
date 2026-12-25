@@ -31,11 +31,11 @@ export function DetailsDrawer({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
-        <SheetHeader className="border-b p-4">
+        <SheetHeader className="border-b p-4 pr-12">
           <SheetTitle>{title}</SheetTitle>
           {description ? <SheetDescription>{description}</SheetDescription> : null}
         </SheetHeader>
-        <div className="flex-1 overflow-y-auto p-4">{children}</div>
+        <div className="scrollbar-thin flex-1 overflow-y-auto p-4">{children}</div>
         {footer ? <SheetFooter className="border-t p-4">{footer}</SheetFooter> : null}
       </SheetContent>
     </Sheet>
@@ -49,7 +49,7 @@ export function DetailList({ items }: { items: { label: string; value: ReactNode
       {items.map((item) => (
         <div key={item.label} className="contents">
           <dt className="text-muted-foreground">{item.label}</dt>
-          <dd className="font-medium">{item.value}</dd>
+          <dd className="min-w-0 font-medium break-words">{item.value}</dd>
         </div>
       ))}
     </dl>

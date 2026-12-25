@@ -31,8 +31,8 @@ export function SelectOrganization() {
   const verified = me.data?.emailVerified ?? true;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-6 px-4 py-10">
-      <div className="flex items-center justify-between">
+    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center gap-6 px-4 py-10 sm:py-16">
+      <div className="flex items-center justify-between gap-4">
         <span className="flex items-center gap-2 text-lg font-semibold tracking-tight">
           <BuildoraMark className="size-8" /> Buildora
         </span>
@@ -49,8 +49,8 @@ export function SelectOrganization() {
       </div>
 
       <div>
-        <h1 className="text-xl font-semibold">Choose a workspace</h1>
-        <p className="mt-1 text-muted-foreground">
+        <h1 className="text-xl leading-tight font-semibold">Choose a workspace</h1>
+        <p className="mt-1.5 wrap-break-word text-muted-foreground">
           {me.data ? `Signed in as ${me.data.email}` : 'Loading your account…'}
         </p>
       </div>
@@ -65,7 +65,7 @@ export function SelectOrganization() {
             <p className="font-medium text-warning-text">
               Verify your email to create an organization
             </p>
-            <p className="mt-1 text-muted-foreground">
+            <p className="mt-1.5 wrap-break-word text-muted-foreground">
               Check your inbox for the verification link.
             </p>
             <Button
@@ -107,16 +107,18 @@ export function SelectOrganization() {
               <li key={org.id}>
                 <Link
                   href={workspaceHref(org.slug, '/dashboard')}
-                  className="flex items-center gap-3 px-4 py-3 hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                  className="flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
                 >
-                  <span className="flex size-9 items-center justify-center rounded-md bg-secondary text-[13px] font-semibold text-primary">
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-secondary text-[13px] font-semibold text-primary">
                     {initials(org.name)}
                   </span>
-                  <span className="flex-1">
-                    <span className="block font-medium">{org.name}</span>
-                    <span className="block text-xs text-muted-foreground">/o/{org.slug}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{org.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      /o/{org.slug}
+                    </span>
                   </span>
-                  <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                 </Link>
               </li>
             ))}

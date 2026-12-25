@@ -1,6 +1,11 @@
 import { Router, type RequestHandler } from 'express';
 import * as yup from 'yup';
-import { setMemberRolesSchema, setMemberStatusSchema, uuidString } from '@buildora/shared';
+import {
+  setMemberRolesSchema,
+  setMemberStatusSchema,
+  setProjectRolesSchema,
+  uuidString,
+} from '@buildora/shared';
 import { getTenant } from '../../middlewares/authenticate.js';
 import { requirePermission } from '../../middlewares/require-permission.js';
 import { validate, validated } from '../../middlewares/validate.js';
@@ -36,6 +41,12 @@ export function membersRoutes(service: MembersService): Router {
     );
     res.status(204).end();
   };
+  const setProjectRoles: RequestHandler = async (req, res) => {
+    const { memberId } = validated(req, 'params', memberParams);
+    const { projectId, roleIds } = validated(req, 'body', setProjectRolesSchema);
+    await service.setProjectRoles(getTenant(req), memberId, projectId, roleIds);
+    res.status(204).end();
+  };
   const remove: RequestHandler = async (req, res) => {
     await service.remove(getTenant(req), validated(req, 'params', memberParams).memberId);
     res.status(204).end();
@@ -59,6 +70,12 @@ export function membersRoutes(service: MembersService): Router {
     requirePermission('org.member.manage'),
     validate({ params: memberParams, body: setMemberRolesSchema }),
     setRoles,
+  );
+  router.put(
+    '/:memberId/project-roles',
+    requirePermission('org.member.manage'),
+    validate({ params: memberParams, body: setProjectRolesSchema }),
+    setProjectRoles,
   );
   router.delete(
     '/:memberId',

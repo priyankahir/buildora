@@ -21,8 +21,8 @@ export function DataTableToolbar({ children, onReset, actions }: DataTableToolba
   const compact = density === 'compact';
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex flex-1 flex-wrap items-center gap-2">
+    <div className="flex items-start justify-between gap-2 sm:items-center">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
         {children}
         {onReset ? (
           <Button variant="ghost" onClick={onReset}>
@@ -30,7 +30,7 @@ export function DataTableToolbar({ children, onReset, actions }: DataTableToolba
           </Button>
         ) : null}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         {actions}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -38,7 +38,7 @@ export function DataTableToolbar({ children, onReset, actions }: DataTableToolba
               variant="outline"
               size="icon"
               aria-pressed={compact}
-              aria-label={compact ? 'Use comfortable rows' : 'Use compact rows'}
+              aria-label="Compact rows"
               onClick={() => {
                 setDensity(compact ? 'comfortable' : 'compact');
               }}

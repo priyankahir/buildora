@@ -21,7 +21,11 @@ import { ApiError } from '@/lib/api-client';
 import type { WorkspaceValue } from './workspace-context';
 
 function FullPage({ children }: { children: ReactNode }) {
-  return <main className="flex min-h-screen items-center justify-center p-6">{children}</main>;
+  return (
+    <main className="flex min-h-dvh items-center justify-center px-4 py-10 sm:px-6">
+      {children}
+    </main>
+  );
 }
 
 /**

@@ -34,7 +34,13 @@ export function createAuthzService(cache = new PermissionCache()) {
       let grants = cache.get(membership.memberId, membership.authzVersion);
       if (!grants) {
         const raw = await findMemberGrants(tx, organizationId, membership.memberId);
-        grants = { roles: raw.roles, permissions: toPermissionSet(raw.permissionKeys) };
+        grants = {
+          roles: raw.roles,
+          permissions: toPermissionSet(raw.permissionKeys),
+          projectPermissions: new Map(
+            raw.projectGrants.map((g) => [g.projectId, toPermissionSet(g.permissionKeys)]),
+          ),
+        };
         cache.set(membership.memberId, membership.authzVersion, grants);
       }
       return { outcome: 'ok', membership, grants };

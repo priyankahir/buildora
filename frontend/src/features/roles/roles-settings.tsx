@@ -20,20 +20,22 @@ import { useCan, useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
 import { RoleEditorDialog } from './role-editor';
 
+const EMPTY_ROLES: RoleDto[] = [];
+
 const helper = dataTableColumns<RoleDto>();
 const baseColumns = helper.columns([
   helper.accessor('name', {
     header: 'Role',
     cell: (info) => (
-      <div>
-        <div className="flex items-center gap-2 font-medium">
+      <div className="min-w-48">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
           {info.getValue()}
           <Badge variant={info.row.original.isSystem ? 'secondary' : 'outline'}>
             {info.row.original.isSystem ? 'Built-in' : 'Custom'}
           </Badge>
         </div>
         {info.row.original.description ? (
-          <div className="max-w-md text-xs text-muted-foreground">
+          <div className="mt-0.5 max-w-md text-xs whitespace-normal text-muted-foreground">
             {info.row.original.description}
           </div>
         ) : null}
@@ -42,6 +44,8 @@ const baseColumns = helper.columns([
   }),
   helper.accessor('permissions', {
     header: 'Permissions',
+    // Sort by how many permissions the role grants, not alphabetically.
+    sortFn: (a, b) => a.original.permissions.length - b.original.permissions.length,
     cell: (info) => `${info.getValue().length} of ${ALL_PERMISSION_KEYS.length}`,
   }),
   helper.accessor('memberCount', {
@@ -74,7 +78,7 @@ export function RolesSettings() {
         helper.display({
           id: 'actions',
           header: () => <span className="sr-only">Actions</span>,
-          meta: { align: 'right' },
+          meta: { align: 'right', headerClassName: 'w-14' },
           cell: (info) => {
             const role = info.row.original;
             const editable = canManage && role.systemKey !== 'ORG_OWNER';
@@ -129,8 +133,9 @@ export function RolesSettings() {
       <DataTable
         caption="Roles"
         columns={columns}
-        data={roles.data ?? []}
+        data={roles.data ?? EMPTY_ROLES}
         getRowId={(r) => r.id}
+        itemLabel="roles"
         isLoading={roles.isPending}
         error={
           roles.isError

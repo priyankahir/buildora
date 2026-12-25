@@ -51,6 +51,9 @@ export function createMeService(
         memberId: tenant.memberId,
         roles: [...tenant.roles],
         permissions: [...tenant.permissions].sort(),
+        projectPermissions: Object.fromEntries(
+          [...tenant.projectPermissions].map(([projectId, keys]) => [projectId, [...keys].sort()]),
+        ),
       };
     },
 

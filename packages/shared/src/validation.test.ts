@@ -18,3 +18,18 @@ describe('uuidString', () => {
     },
   );
 });
+
+describe('decimal strings', () => {
+  it('accepts plain amounts and normalises numbers and thousands separators', async () => {
+    const { moneyString, areaString, percentString } = await import('./validation.js');
+    expect(moneyString().validateSync('4500000')).toBe('4500000');
+    expect(moneyString().validateSync('4,500,000.50')).toBe('4500000.50');
+    expect(moneyString().validateSync(1250.5)).toBe('1250.5');
+    expect(moneyString().isValidSync('12.345')).toBe(false);
+    expect(moneyString().isValidSync('-5')).toBe(false);
+    expect(moneyString().isValidSync('abc')).toBe(false);
+    expect(areaString().validateSync('1050.125')).toBe('1050.125');
+    expect(percentString().isValidSync('18')).toBe(true);
+    expect(percentString().isValidSync('101')).toBe(false);
+  });
+});

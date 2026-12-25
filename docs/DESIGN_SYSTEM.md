@@ -18,8 +18,21 @@ Implementation decisions:
   `--muted-foreground` is `#5F6B7A` instead. Status colours are used for fills and icons; text uses
   darker `*-text` variants (`text-success-text`, `text-warning-text`…) that meet AA.
 - **Dark mode:** a token set exists under `.dark`, but the toggle is deferred. Toasts are fixed to light.
-- **Data tables:** TanStack Table v9, `manualSorting` (the server sorts), cursor-based Previous/Next
-  pagination matching the API, density toggle (persisted per browser).
+- **Data tables:** TanStack Table v9, two modes.
+  - **Client mode (default):** the table sorts the rows it was given (text locale-aware, numbers and
+    money numerically, dates by time, empty values last), with page-number pagination (10/25/50/100
+    rows, "Showing x–y of z", first/previous/next/last). Screens load the full filtered list (e.g.
+    `useAllMembers`, units up to 5,000) and let the table sort and page it.
+  - **Server mode:** pass `sorting` + `onSortingChange` (the server sorts) and paginate with
+    `DataTablePagination` (cursor Previous/Next) or `DataTableLoadMore`, e.g. the audit log.
+  - Pass stable `data` (a module-level empty array, not `?? []`). Density toggle is persisted per browser.
+- **Scrollbars:** `scrollbar-thin` (themed thin scrollbar) and `scrollbar-none` (scrollable strips
+  such as tab bars) utilities in `globals.css`; apply them to every scroll container.
+- **Dialogs:** never taller than the viewport (1rem margin); header and footer stay visible while the
+  body scrolls; footer buttons stack on phones. `DialogContent` accepts `bodyClassName`. Selects open
+  as dropdowns below their field. Side sheets are full-width on phones.
+- **Layout:** page padding 16/24/32px (phone/tablet/desktop), content max 1440px; the sidebar is an
+  off-canvas sheet below 768px and closes after navigation; nothing may scroll the page sideways at 360px.
 - **Forms:** React Hook Form `<Controller>` + `useYupForm(schema)` with the **same Yup schemas the
   API uses** (`@buildora/shared`); `applyServerFieldErrors` puts 422/409 field errors on the right field.
 - **Permissions in the UI** (`<Can>`, `useCan`, sidebar filtering) are cosmetic; the API enforces.

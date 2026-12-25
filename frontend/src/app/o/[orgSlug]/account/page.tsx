@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { AccountSecurity } from '@/features/account/account-security';
+import { MyProfile } from '@/features/account/my-profile';
 
-export const metadata: Metadata = { title: 'Account & security' };
+export const metadata: Metadata = { title: 'My profile' };
 
 export default function AccountPage() {
-  return <AccountSecurity />;
+  return <MyProfile />;
 }

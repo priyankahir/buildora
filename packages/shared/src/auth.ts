@@ -108,13 +108,49 @@ export const setMemberStatusSchema = yup.object({
     .required(),
 });
 
+/** Phone numbers: digits with an optional leading "+", spaces and dashes allowed between. */
+export const PHONE_MIN_LENGTH = 7;
+export const PHONE_MAX_LENGTH = 20;
+const PHONE_PATTERN = /^\+?[0-9](?:[0-9 -]*[0-9])?$/;
+
+/**
+ * PATCH /me — the signed-in user's own profile. Email is not editable here.
+ * `phone`: omitted = unchanged; empty string or null = removed.
+ */
+export const updateProfileSchema = yup.object({
+  fullName: yup
+    .string()
+    .trim()
+    .min(2, 'Use at least 2 characters')
+    .max(150, 'Use at most 150 characters')
+    .required('Name is required'),
+  phone: yup
+    .string()
+    .trim()
+    .transform((value: unknown) => (value === '' ? null : value))
+    .nullable()
+    .optional()
+    .min(PHONE_MIN_LENGTH, `Use at least ${PHONE_MIN_LENGTH} characters`)
+    .max(PHONE_MAX_LENGTH, `Use at most ${PHONE_MAX_LENGTH} characters`)
+    .matches(PHONE_PATTERN, 'Use digits, spaces or dashes, with an optional leading +')
+    .test(
+      'enough-digits',
+      'Enter a valid phone number',
+      (value) => !value || value.replace(/\D/g, '').length >= PHONE_MIN_LENGTH,
+    ),
+});
+export type UpdateProfileInput = yup.InferType<typeof updateProfileSchema>;
+
 export interface MeDto {
   id: string;
   email: string;
   fullName: string;
+  phone: string | null;
   emailVerified: boolean;
   mfaEnabled: boolean;
   lastOrganizationId: string | null;
+  /** When the account was created ("member since"), ISO 8601. */
+  createdAt: string;
 }
 
 export interface SessionDto {

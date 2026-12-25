@@ -5,8 +5,17 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 
 ## Current phase
 
-Phase 0 approved (2026-12-25). **Phases 1–5 complete. Phase 6 (core ERP MVP) needs the
-product owner's go-ahead.**
+Phase 0 approved (2026-12-25). **Phases 1–5 complete; Phase 6 in progress (6.1 projects &
+inventory done; next 6.2 customers & CRM).**
+
+Project-scoped patterns (Phase 6.1):
+- Project resources use `requireScopedPermission(key)` on the route and
+  `assertProjectPermission(ctx, projectId, key)` in the service, with the project id read from the
+  database row (never the request). Lists filter with `projectsWith(ctx, key)`.
+- Updates of versioned records use `updateMany({ where: { id, version } })` → `VERSION_CONFLICT`.
+- Rows that bookings will change must be read with `loadUnitForUpdate` (row lock) before
+  checking their status.
+- Money/area inputs use `moneyString()`/`areaString()`/`percentString()` from `@buildora/shared`.
 
 Security patterns (Phase 5):
 - Mount tenant routers with `registry.mount(...)` in app.ts; every route needs `requirePermission()`

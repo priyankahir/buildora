@@ -11,7 +11,13 @@ export async function listMembers(tx: TenantTx, organizationId: string, query: C
       status: true,
       joinedAt: true,
       user: { select: { fullName: true, email: true } },
-      roles: { select: { role: { select: { id: true, name: true } } } },
+      roles: {
+        select: {
+          projectId: true,
+          project: { select: { name: true } },
+          role: { select: { id: true, name: true } },
+        },
+      },
     },
     ...cursorArgs(query),
   });

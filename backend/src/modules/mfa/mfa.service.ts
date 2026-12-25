@@ -274,6 +274,19 @@ export function createMfaService({ prisma, config, email, securityEvents }: MfaS
         throw challengeExpired();
       }
 
+      // Reserve this attempt atomically BEFORE checking the code. Reading `attempts`
+      // and incrementing it afterwards let parallel guesses all pass the limit check.
+      const reserved = await prisma.mfaChallenge.updateMany({
+        where: {
+          id: challenge.id,
+          usedAt: null,
+          attempts: { lt: MFA_CHALLENGE_MAX_ATTEMPTS },
+          expiresAt: { gt: now },
+        },
+        data: { attempts: { increment: 1 } },
+      });
+      if (reserved.count !== 1) throw challengeExpired();
+
       const usingRecovery = Boolean(input.recoveryCode);
       const ok = input.recoveryCode
         ? await consumeRecoveryCode(challenge.userId, input.recoveryCode)
@@ -282,9 +295,8 @@ export function createMfaService({ prisma, config, email, securityEvents }: MfaS
           : false;
 
       if (!ok) {
-        const updated = await prisma.mfaChallenge.update({
+        const updated = await prisma.mfaChallenge.findUniqueOrThrow({
           where: { id: challenge.id },
-          data: { attempts: { increment: 1 } },
           select: { attempts: true },
         });
         await countFailure(challenge.userId);
