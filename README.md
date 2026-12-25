@@ -10,8 +10,9 @@ organization in its own isolated workspace.
 ## Status
 
 - Phase 0 (architecture): approved 2026-12-25.
-- **Phase 1 (foundation): complete.** The monorepo, API skeleton, web app shell, database
-  roles, tests and CI are in place. Business modules start in Phase 2.
+- Phase 1 (foundation): complete.
+- **Phase 2 (database & multi-tenancy): complete.** Organizations, memberships, roles and
+  permissions with PostgreSQL Row-Level Security, proven by automated isolation tests.
 
 ## Getting started (Windows)
 
@@ -38,6 +39,8 @@ API docs (development only): http://localhost:3000/api/docs
 | `yarn test` | All tests (database tests use `buildora_test`) |
 | `yarn lint` / `yarn typecheck` / `yarn format:check` | Quality checks (also run in CI) |
 | `yarn build` | Production builds of all workspaces |
+| `yarn db:migrate` | Apply database migrations to `buildora_dev` (run after pulling new code) |
+| `yarn db:seed` | Sync reference data (permission catalogue) into `buildora_dev` |
 
 Using Docker instead of native PostgreSQL: copy `docker/.env.example` to `docker/.env`, then
 `docker compose -f docker/docker-compose.yml up -d`. Redis, Mailpit and MinIO in the same file

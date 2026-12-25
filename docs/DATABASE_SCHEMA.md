@@ -1,6 +1,16 @@
 # Database Schema
 
-Status: **Proposed (Phase 0).** Column lists for foundation and integrity-critical tables are
+Status: **Phase 2 implemented**: `users`, `organizations`, `organization_settings`,
+`organization_members`, `permissions`, `roles`, `role_permissions`, `member_roles`,
+`security_events` (see `backend/prisma/schema.prisma`). Everything else below is still the
+proposed design, refined in the phase that builds it.
+
+Phase 2 deviations from the original proposal:
+- IDs default to `uuid(7)` in Prisma; the app generates UUIDv7 itself when it needs the id
+  before inserting (`backend/src/shared/ids.ts`).
+- `member_roles.project_id` (project-scoped grants) is deferred until the `projects` table exists (Phase 5/6).
+- Sessions, tokens, MFA, invitations, branches, departments and subscriptions arrive in Phase 4.
+- `security_events` has no foreign keys and no RLS (insert-only for the app role). Column lists for foundation and integrity-critical tables are
 detailed here. Module tables (§6) are catalogued with ownership and key constraints, and get
 full column specs in the phase that builds them. Diagrams: `DATABASE_ERD.md`. Indexes:
 `DATABASE_INDEXING_STRATEGY.md`.

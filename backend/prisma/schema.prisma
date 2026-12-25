@@ -2,8 +2,14 @@
 // Design: docs/DATABASE_SCHEMA.md · Tenant isolation: docs/TENANT_ISOLATION.md
 // Migration rules: docs/DATABASE_MIGRATION_POLICY.md
 //
-// Phase 1: no models yet. Identity, organizations, memberships and RBAC tables
-// arrive in Phase 2 together with Row-Level Security policies.
+// Rules for every TENANT-OWNED model (has organizationId):
+//   1. @@unique([organizationId, id])  — target for composite foreign keys.
+//   2. Relations to other tenant models use BOTH columns:
+//        @relation(fields: [organizationId, xId], references: [organizationId, id])
+//      so the database itself refuses cross-organization links.
+//   3. The migration enables + forces Row-Level Security and adds a policy
+//      (SELECT buildora_apply_tenant_rls('table_name');).
+// Things Prisma cannot express (RLS, triggers, grants) live in the migration SQL.
 
 generator client {
   provider = "prisma-client"
@@ -12,4 +18,196 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ─── Global identity (no organization_id, no RLS) ───────────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+  DISABLED
+}
+
+model User {
+  id                 String     @id @default(uuid(7)) @db.Uuid
+  email              String     @unique @db.Citext
+  passwordHash       String?    @map("password_hash")
+  fullName           String     @map("full_name") @db.VarChar(150)
+  phone              String?    @db.VarChar(20)
+  emailVerifiedAt    DateTime?  @map("email_verified_at") @db.Timestamptz(3)
+  status             UserStatus @default(ACTIVE)
+  failedLoginCount   Int        @default(0) @map("failed_login_count")
+  lockedUntil        DateTime?  @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt        DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  /// UI preference only — never used for authorization.
+  lastOrganizationId String?    @map("last_organization_id") @db.Uuid
+  mfaEnabled         Boolean    @default(false) @map("mfa_enabled")
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships          OrganizationMember[]
+  createdOrganizations Organization[]       @relation("OrganizationCreatedBy")
+
+  @@map("users")
+}
+
+// ─── Tenant root ─────────────────────────────────────────────────────────────────
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+model Organization {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  name            String             @db.VarChar(200)
+  /// URL segment (/o/{slug}). Not a domain.
+  slug            String             @unique @db.Citext
+  legalName       String?            @map("legal_name") @db.VarChar(250)
+  status          OrganizationStatus @default(ACTIVE)
+  gstin           String?            @db.VarChar(15)
+  pan             String?            @db.VarChar(10)
+  createdByUserId String             @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy User                  @relation("OrganizationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  settings  OrganizationSettings?
+  members   OrganizationMember[]
+  roles     Role[]
+
+  @@map("organizations")
+}
+
+model OrganizationSettings {
+  organizationId          String   @id @map("organization_id") @db.Uuid
+  currency                String   @default("INR") @db.Char(3)
+  timeZone                String   @default("Asia/Kolkata") @map("time_zone") @db.VarChar(64)
+  fiscalYearStartMonth    Int      @default(4) @map("fiscal_year_start_month") @db.SmallInt
+  reservationHoldMinutes  Int      @default(1440) @map("reservation_hold_minutes")
+  bookingRequiresApproval Boolean  @default(false) @map("booking_requires_approval")
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@map("organization_settings")
+}
+
+// ─── Membership & access control (tenant-owned) ─────────────────────────────────
+
+enum MemberStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+model OrganizationMember {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  userId         String       @map("user_id") @db.Uuid
+  /// Only ACTIVE grants access.
+  status         MemberStatus @default(INVITED)
+  /// Bumped by triggers on any role/permission/status change → permission cache invalidation.
+  authzVersion   Int          @default(1) @map("authz_version")
+  joinedAt       DateTime?    @map("joined_at") @db.Timestamptz(3)
+  removedAt      DateTime?    @map("removed_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roles        MemberRole[]
+
+  @@unique([organizationId, userId])
+  @@unique([organizationId, id])
+  @@index([userId, status])
+  @@map("organization_members")
+}
+
+/// Global catalogue, seeded from packages/shared/src/permissions.ts. Read-only for the app.
+model Permission {
+  key         String  @id @db.VarChar(100)
+  module      String  @db.VarChar(50)
+  description String  @db.VarChar(300)
+  isSensitive Boolean @default(false) @map("is_sensitive")
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model Role {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(100)
+  description    String?  @db.VarChar(500)
+  isSystem       Boolean  @default(false) @map("is_system")
+  /// ORG_OWNER, ADMIN, … for roles copied from templates; NULL for custom roles.
+  systemKey      String?  @map("system_key") @db.VarChar(50)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  permissions  RolePermission[]
+  members      MemberRole[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+  @@unique([organizationId, systemKey])
+  @@map("roles")
+}
+
+model RolePermission {
+  organizationId String   @map("organization_id") @db.Uuid
+  roleId         String   @map("role_id") @db.Uuid
+  permissionKey  String   @map("permission_key") @db.VarChar(100)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  role       Role       @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+  permission Permission @relation(fields: [permissionKey], references: [key], onDelete: Restrict)
+
+  @@id([roleId, permissionKey])
+  @@index([organizationId, roleId])
+  @@index([permissionKey])
+  @@map("role_permissions")
+}
+
+/// A role granted to a membership. Project-scoped grants (project_id) arrive with projects.
+model MemberRole {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  memberId       String   @map("member_id") @db.Uuid
+  roleId         String   @map("role_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  member OrganizationMember @relation(fields: [organizationId, memberId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+  role   Role               @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([memberId, roleId])
+  @@unique([organizationId, id])
+  @@index([organizationId, roleId])
+  @@map("member_roles")
+}
+
+// ─── Security events (append-only; app role may INSERT only) ────────────────────
+
+model SecurityEvent {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  /// Deliberately no foreign key: attempts may reference organizations that do not exist.
+  organizationId String?  @map("organization_id") @db.Uuid
+  userId         String?  @map("user_id") @db.Uuid
+  type           String   @db.VarChar(60)
+  ip             String?  @db.VarChar(45)
+  userAgent      String?  @map("user_agent") @db.VarChar(500)
+  requestId      String?  @map("request_id") @db.VarChar(64)
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([organizationId, createdAt])
+  @@index([userId, createdAt])
+  @@index([type, createdAt])
+  @@map("security_events")
 }

@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { ConfigError, loadEnvFile, parseConfig } from './config/env.js';
 import { assertSafeDatabaseRole, createDatabaseProbe } from './database/database-probe.js';
 import { createPrismaClient } from './database/prisma.js';
+import { signInUnavailable } from './middlewares/authenticate.js';
 import { createLogger } from './shared/logger.js';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
@@ -18,7 +19,8 @@ async function main(): Promise<void> {
   const role = await assertSafeDatabaseRole(database);
   logger.info({ dbRole: role.roleName }, 'Database connection verified');
 
-  const app = createApp({ config, logger, database });
+  // Sign-in arrives in Phase 4; until then every protected route answers 401.
+  const app = createApp({ config, logger, database, prisma, authenticator: signInUnavailable });
   const server = app.listen(config.port, () => {
     logger.info({ port: config.port, env: config.nodeEnv }, 'Buildora API listening');
   });

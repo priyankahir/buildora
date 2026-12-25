@@ -17,6 +17,8 @@
     "lint": "yarn workspace @buildora/shared build && yarn workspaces foreach -Apv run lint",
     "typecheck": "yarn workspace @buildora/shared build && yarn workspaces foreach -Apv run typecheck",
     "test": "yarn workspace @buildora/shared build && yarn workspaces foreach -Av run test",
+    "db:migrate": "yarn workspace @buildora/backend prisma migrate deploy",
+    "db:seed": "yarn workspace @buildora/backend prisma db seed",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

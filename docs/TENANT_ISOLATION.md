@@ -1,6 +1,20 @@
 # Tenant Isolation
 
-Status: **Proposed (Phase 0).** This is the most security-critical design in Buildora.
+Status: **Implemented (Phase 2, 2026-12-25)** for identity, organizations, memberships and
+RBAC tables. This is the most security-critical design in Buildora.
+
+Implementation map:
+- Migration with RLS, helpers and triggers: `backend/prisma/migrations/*_tenancy_foundation/migration.sql`
+- `withTenant` / `withUserContext`: `backend/src/database/tenant.ts`
+- Membership check: `backend/src/modules/authz/organization-access.ts`, middleware `resolve-organization.ts`
+- Proof: `backend/src/database/__tests__/tenant-isolation.integration.test.ts` and
+  `backend/src/modules/organizations/__tests__/organizations.integration.test.ts`
+
+**Adding a new tenant table (checklist):** `organization_id` + `@@unique([organizationId, id])`;
+composite relations `fields: [organizationId, xId], references: [organizationId, id]` with
+`onUpdate: Restrict`; in the migration SQL `SELECT buildora_apply_tenant_rls('table');` plus explicit
+`GRANT … TO buildora_app`; repositories take `TenantTx`. The catalogue test (TEN-15) fails CI if RLS
+is missing.
 
 **Plain-language summary:** every builder company ("organization") shares the same database,
 but every row of business data is stamped with the organization it belongs to. Four
@@ -19,6 +33,11 @@ independent locks keep companies apart. A bug has to break all four before data 
 | Dedicated DB per tenant | Not by default; a resolver hook behind `withTenant` keeps the option open |
 
 ### 1.1 Table classes
+
+Exception: `security_events` carries an optional `organization_id` but has no RLS. The app
+role may only INSERT into it (no SELECT), so there is nothing to filter. It deliberately has no
+foreign key, because refused attempts may name organizations that do not exist. The service
+writes with `createMany`, a plain INSERT without `RETURNING`, which would otherwise need SELECT.
 
 | Class | Examples | `organization_id` | RLS |
 | --- | --- | --- | --- |
@@ -71,29 +90,61 @@ erDiagram
 session changes, so there is nothing to forge. `POST /me/last-organization` only remembers the
 preference.
 
-### 3.2 Cache invalidation
+### 3.2 Permission cache and invalidation (as implemented)
 
-`organization_members.authz_version` (integer) increments on any change to status, roles or
-project scopes. The cache key includes the version, so the next request misses the cache and
-reloads. Changes are visible on the very next request. Removing a member also revokes nothing
-else: their sessions stay valid for *other* organizations, but this org's access ends
-immediately.
+`organization_members.authz_version` is bumped **by database triggers** whenever a member's
+roles change (`member_roles`), a role's permissions change (`role_permissions`), or the member's
+status changes. No application code has to remember to invalidate anything.
+
+Per request, `resolveOrganization` runs one short `withTenant` transaction for the requested
+organization: it reads the ACTIVE membership (including `authz_version` and the organization's
+status) and, only on a cache miss, the member's role permissions. Permissions are cached
+**in-process**, keyed by `(memberId, authzVersion)` (bounded LRU, 10k entries). Because the
+version is read from the database on every request, a stale entry can never be used, so the
+cache is correct across multiple API instances without Redis. A shared Redis cache remains an
+optional later optimisation (it would save one indexed query per request).
+
+The tenant context is set to the *requested* organization inside that authorization
+transaction before membership is proven. This is safe because the transaction only runs the
+membership queries and returns nothing unless membership is confirmed.
+
+Removing or suspending a member ends access to that organization on the very next request;
+their access to *other* organizations is unaffected.
+
+### 3.3 Measured overhead (Phase 2 spike)
+
+`backend/src/database/tenant-overhead.cli.ts`, local PostgreSQL 16, 300 iterations:
+
+| Access path | p50 | p95 |
+| --- | --- | --- |
+| Plain query (no transaction) | 0.90 ms | 1.13 ms |
+| Transaction without tenant context | 1.76 ms | 2.24 ms |
+| `withTenant` + RLS-protected query | 2.67 ms | 3.18 ms |
+
+Overhead about **+2 ms p95**, within the < 5 ms target. About half is the transaction itself,
+which is amortised when a service runs several queries in one `withTenant` call.
 
 ## 4. Database enforcement
 
 ### 4.1 `withTenant` — transaction-scoped context
 
 ```ts
-// database/tenant.ts (design sketch)
-export async function withTenant<T>(ctx: TenantCtx, fn: (tx: TenantTx) => Promise<T>,
-                                    opts?: { isolation?: 'ReadCommitted' | 'Serializable' }) {
+// backend/src/database/tenant.ts (simplified)
+export async function withTenant<T>(prisma, scope: TenantScope, fn: (tx: TenantTx) => Promise<T>) {
+  assertUuid(scope.organizationId); assertUuid(scope.userId);
   return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.org_id', ${ctx.organizationId}, true),
-                                set_config('app.user_id', ${ctx.userId}, true)`;
+    await tx.$queryRaw`SELECT set_config('app.org_id', ${scope.organizationId}, true),
+                              set_config('app.user_id', ${scope.userId}, true)`;
     return fn(tx as TenantTx);
-  }, { isolationLevel: opts?.isolation, timeout: 10_000 });
+  }, { timeout: 10_000, maxWait: 5_000 });
 }
 ```
+
+`withUserContext(prisma, userId, fn)` sets only `app.user_id`: the user then sees their own
+membership rows (and the organizations they are ACTIVE in) but no tenant business data.
+
+The policies call SQL helper functions `buildora_current_org_id()` / `buildora_current_user_id()`
+(`NULLIF(current_setting(...), '')::uuid`) instead of repeating the expression.
 
 - `set_config(..., true)` = **SET LOCAL**: the value lives only until the transaction ends
   (COMMIT or ROLLBACK). When the connection goes back to the pool, the context is gone. It

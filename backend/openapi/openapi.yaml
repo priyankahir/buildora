@@ -11,7 +11,186 @@ servers:
 tags:
   - name: Health
     description: Liveness and readiness probes
+  - name: Me
+    description: The signed-in user's workspaces (no organization header)
+  - name: Organizations
+    description: Create organizations and manage the current one
+  - name: Access control
+    description: Members, roles and the permission catalogue
 paths:
+  /me/organizations:
+    get:
+      tags: [Me]
+      summary: List my workspaces
+      description: ACTIVE memberships in organizations that are not closed.
+      responses:
+        '200':
+          {
+            description: Workspaces,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/MyOrganizationList' } } },
+          }
+        '401': { $ref: '#/components/responses/Error' }
+  /me/organizations/{organizationId}/context:
+    get:
+      tags: [Me]
+      summary: Workspace context (organization, settings, my roles and permissions)
+      description: Verifies membership. Non-members get 404 ORGANIZATION_NOT_FOUND (indistinguishable from a missing organization) and a security event is recorded.
+      parameters:
+        - { name: organizationId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          {
+            description: Context,
+            content:
+              {
+                application/json:
+                  { schema: { $ref: '#/components/schemas/OrganizationContextResponse' } },
+              },
+          }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /me/last-organization:
+    put:
+      tags: [Me]
+      summary: Remember the last opened workspace (UI preference only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                required: [organizationId],
+                properties: { organizationId: { type: string, format: uuid } },
+              }
+      responses:
+        '204': { description: Saved }
+        '404': { $ref: '#/components/responses/Error' }
+  /organizations:
+    post:
+      tags: [Organizations]
+      summary: Create an organization (the caller becomes Organization Owner)
+      description: Creates the organization, its settings, the 13 system roles and the owner membership in one transaction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 200 }
+                slug:
+                  {
+                    type: string,
+                    pattern: '^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){1,48}[a-z0-9]$',
+                    description: URL segment,
+                    lowercase; reserved words rejected,
+                  }
+                legalName: { type: string, maxLength: 250 }
+                gstin: { type: string, description: 15-character GSTIN (format-checked only) }
+                pan: { type: string }
+                currency: { type: string, default: INR }
+                timeZone: { type: string, default: Asia/Kolkata }
+                fiscalYearStartMonth: { type: integer, minimum: 1, maximum: 12, default: 4 }
+      responses:
+        '201':
+          {
+            description: Created,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      {
+                        type: object,
+                        properties: { data: { $ref: '#/components/schemas/Organization' } },
+                      },
+                  },
+              },
+          }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /organization:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationHeader'
+    get:
+      tags: [Organizations]
+      summary: Current organization and settings
+      description: 'Requires permission org.settings.view.'
+      responses:
+        '200':
+          { description: Organization, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [Organizations]
+      summary: Update the organization profile
+      description: 'Requires permission org.settings.manage. The slug cannot be changed.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                legalName: { type: [string, 'null'] }
+                gstin: { type: [string, 'null'] }
+                pan: { type: [string, 'null'] }
+      responses:
+        '200':
+          {
+            description: Updated,
+            content:
+              {
+                application/json:
+                  {
+                    schema:
+                      {
+                        type: object,
+                        properties: { data: { $ref: '#/components/schemas/Organization' } },
+                      },
+                  },
+              },
+          }
+        '403': { $ref: '#/components/responses/Error' }
+  /organization/members:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationHeader'
+    get:
+      tags: [Access control]
+      summary: Members of the current organization (cursor pagination)
+      description: 'Requires permission org.member.view.'
+      parameters:
+        - {
+            name: pageSize,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 25 },
+          }
+        - { name: cursor, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Members, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Error' }
+  /organization/roles:
+    parameters:
+      - $ref: '#/components/parameters/OrganizationHeader'
+    get:
+      tags: [Access control]
+      summary: Roles of the current organization with their permissions
+      description: 'Requires permission org.role.view.'
+      responses:
+        '200': { description: Roles, content: { application/json: { schema: { type: object } } } }
+        '403': { $ref: '#/components/responses/Error' }
+  /permissions:
+    get:
+      tags: [Access control]
+      summary: The permission catalogue
+      responses:
+        '200':
+          { description: Catalogue, content: { application/json: { schema: { type: object } } } }
+
   /health/live:
     get:
       tags: [Health]
@@ -57,7 +236,50 @@ paths:
         '503':
           $ref: '#/components/responses/Error'
 components:
+  parameters:
+    OrganizationHeader:
+      name: X-Organization-Id
+      in: header
+      required: true
+      description: Selected organization. Trusted only after the server verifies an ACTIVE membership.
+      schema: { type: string, format: uuid }
   schemas:
+    Organization:
+      type: object
+      required: [id, name, slug, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        legalName: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, CLOSED] }
+        gstin: { type: [string, 'null'] }
+        pan: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+    MyOrganizationList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              slug: { type: string }
+              status: { type: string }
+              memberId: { type: string, format: uuid }
+    OrganizationContextResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            organization: { $ref: '#/components/schemas/Organization' }
+            settings: { type: object }
+            memberId: { type: string, format: uuid }
+            roles: { type: array, items: { type: string } }
+            permissions: { type: array, items: { type: string } }
     ErrorResponse:
       type: object
       required: [error]

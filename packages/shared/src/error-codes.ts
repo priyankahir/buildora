@@ -13,6 +13,11 @@ export const ErrorCode = {
   RATE_LIMITED: 'RATE_LIMITED',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+  ORGANIZATION_HEADER_REQUIRED: 'ORGANIZATION_HEADER_REQUIRED',
+  /** Not a member — deliberately indistinguishable from "does not exist". */
+  ORGANIZATION_NOT_FOUND: 'ORGANIZATION_NOT_FOUND',
+  /** Organization is suspended or closed. */
+  ORGANIZATION_INACTIVE: 'ORGANIZATION_INACTIVE',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -29,4 +34,7 @@ export const errorStatus: Record<ErrorCode, number> = {
   RATE_LIMITED: 429,
   INTERNAL_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
+  ORGANIZATION_HEADER_REQUIRED: 400,
+  ORGANIZATION_NOT_FOUND: 404,
+  ORGANIZATION_INACTIVE: 403,
 };

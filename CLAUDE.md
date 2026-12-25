@@ -5,8 +5,18 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 
 ## Current phase
 
-Phase 0 approved (2026-12-25). **Phase 1 (foundation) complete. Phase 2 needs the
+Phase 0 approved (2026-12-25). **Phases 1 and 2 complete. Phase 3 (design system) needs the
 product owner's go-ahead.** See `docs/DEVELOPMENT_ROADMAP.md`.
+
+Patterns established in Phase 2 (follow them):
+- Tenant data only via `withTenant(prisma, scope, tx => …)`; repositories take `TenantTx`.
+  New tenant table → follow the checklist at the top of `docs/TENANT_ISOLATION.md`.
+- Routes under `/organization` are tenant routes: already behind `authenticate` and
+  `resolveOrganization`; add `requirePermission('…')` on every handler.
+- Validate ids with `uuidString()` from `@buildora/shared`, never Yup's `.uuid()` (rejects UUIDv7).
+- Database tests: `src/test/db.ts` helpers, real `buildora_test` DB as `buildora_app`, always two orgs.
+- Permission catalogue and role templates live in `packages/shared/src/{permissions,roles}.ts`;
+  `yarn workspace @buildora/backend prisma db seed` syncs the catalogue.
 
 Pinned versions (compatibility constraints, do not bump casually):
 - TypeScript **6.0.x**: typescript-eslint and eslint-config-next do not support TS 7 yet.

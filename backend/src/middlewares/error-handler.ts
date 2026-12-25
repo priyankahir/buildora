@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler } from 'express';
 import { ValidationError } from 'yup';
 import { ErrorCode, type ApiErrorResponse, type ApiFieldError } from '@buildora/shared';
+import { isForeignKeyViolation, isRecordNotFound, isUniqueViolation } from '../database/errors.js';
 import { AppError } from '../shared/errors/app-error.js';
 import type { Logger } from '../shared/logger.js';
 
@@ -62,6 +63,31 @@ export function normaliseError(err: unknown): NormalisedError {
         unexpected: false,
       };
     }
+  }
+
+  // Database constraint errors that escaped a service: safe, generic messages only
+  // (never table, column or constraint names).
+  if (isUniqueViolation(err)) {
+    return {
+      status: 409,
+      body: { code: ErrorCode.CONFLICT, message: 'This conflicts with an existing record.' },
+      unexpected: false,
+    };
+  }
+  if (isForeignKeyViolation(err)) {
+    // Includes references to records of another organization (composite FKs).
+    return {
+      status: 409,
+      body: { code: ErrorCode.CONFLICT, message: 'A referenced record does not exist.' },
+      unexpected: false,
+    };
+  }
+  if (isRecordNotFound(err)) {
+    return {
+      status: 404,
+      body: { code: ErrorCode.NOT_FOUND, message: 'The requested resource was not found.' },
+      unexpected: false,
+    };
   }
 
   // Anything else is a bug or an infrastructure failure: never leak its details.

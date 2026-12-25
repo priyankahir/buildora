@@ -76,7 +76,28 @@ State changes are **explicit action endpoints**, not generic PATCHes of `status`
 
 Optimistic concurrency: PATCH bodies include `version`; a mismatch → 409 `VERSION_CONFLICT`.
 
-## 6. Planned resource map
+## 6. Implemented endpoints (Phase 2)
+
+| Method & path | Auth | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET /health/live`, `GET /health/ready` | – | – | Probes |
+| `GET /me/organizations` | ✓ | – | ACTIVE memberships |
+| `GET /me/organizations/{id}/context` | ✓ | membership | Organization, settings, my roles and permissions |
+| `PUT /me/last-organization` | ✓ | membership | UI preference only |
+| `POST /organizations` | ✓ | – | Creates org + settings + 13 system roles + Owner membership atomically |
+| `GET /organization` | ✓ + org header | `org.settings.view` | |
+| `PATCH /organization` | ✓ + org header | `org.settings.manage` | Slug immutable |
+| `GET /organization/members` | ✓ + org header | `org.member.view` | Cursor pagination |
+| `GET /organization/roles` | ✓ + org header | `org.role.view` | |
+| `GET /permissions` | ✓ | – | Catalogue |
+
+Until sign-in exists (Phase 4), the running server answers **401** on every authenticated route.
+Tests use a test-only authenticator.
+
+Validation note: Yup's built-in `.uuid()` only accepts UUID versions 1–5. Always use
+`uuidString()` from `@buildora/shared`, which accepts Buildora's UUIDv7 ids.
+
+## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |
 | --- | --- |

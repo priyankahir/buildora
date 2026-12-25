@@ -1,11 +1,17 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phase 1 complete. Phase 2 awaiting go-ahead.**
+Status: **Phase 0 approved (2026-12-25). Phases 1 and 2 complete. Phase 3 awaiting go-ahead.**
+
+Phase 2 results: all applicable SEC-TEN tests pass (TEN-01 to TEN-10, TEN-14 to TEN-16, plus
+suspension and cache-invalidation tests). Spike: Prisma accepts composite foreign keys that
+share `organizationId` across relations (works with scalar writes); RLS overhead is about
++2 ms p95 (target < 5 ms). Redis was **not** needed: the permission cache is version-keyed and
+in-process (see `TENANT_ISOLATION.md` §3.2).
 
 Phase 1 notes: Docker is not installed on the development machine, so local development uses
 the native PostgreSQL 16 service, and Docker Compose is provided for when Docker is available.
-Redis, MinIO, Mailpit and ClamAV are in the compose file but not yet used; Redis becomes
-required in Phase 2 (permission cache) and must be installed by then (Docker or Memurai). Phases follow the brief's order. No phase starts
+Redis, MinIO, Mailpit and ClamAV are in the compose file but not yet used. Redis becomes
+required with rate limiting and sessions (Phase 4) and must be installed by then (Docker or Memurai). Phases follow the brief's order. No phase starts
 before the previous phase's exit criteria pass and the product owner approves.
 
 | Phase | Scope | Exit criteria |
