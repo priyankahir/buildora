@@ -1,9 +1,10 @@
 import type { DatabaseProbe } from '../../database/database-probe.js';
 import { ServiceUnavailableError } from '../../shared/errors/app-error.js';
+import type { Redis } from '../../shared/redis.js';
 
 export interface ReadinessReport {
   status: 'ok';
-  checks: { database: 'ok' };
+  checks: { database: 'ok'; redis: 'ok' | 'not_configured' };
 }
 
 const DEPENDENCY_TIMEOUT_MS = 2_000;
@@ -26,7 +27,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-export function createHealthService(database: DatabaseProbe) {
+export function createHealthService(database: DatabaseProbe, redis: Redis | null = null) {
   return {
     /** Liveness: the process is up and serving requests. No dependency checks. */
     live(): { status: 'ok' } {
@@ -37,10 +38,11 @@ export function createHealthService(database: DatabaseProbe) {
     async ready(): Promise<ReadinessReport> {
       try {
         await withTimeout(database.ping(), DEPENDENCY_TIMEOUT_MS);
+        if (redis) await withTimeout(redis.ping(), DEPENDENCY_TIMEOUT_MS);
       } catch (error) {
         throw new ServiceUnavailableError('The service is not ready.', error);
       }
-      return { status: 'ok', checks: { database: 'ok' } };
+      return { status: 'ok', checks: { database: 'ok', redis: redis ? 'ok' : 'not_configured' } };
     },
   };
 }

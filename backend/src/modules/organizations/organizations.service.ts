@@ -1,5 +1,6 @@
 import {
   ErrorCode,
+  TRIAL_DAYS,
   type CreateOrganizationInput,
   type OrganizationDto,
   type OrganizationSettingsDto,
@@ -21,6 +22,22 @@ export function createOrganizationsService(prisma: PrismaClient) {
      * afterwards, or nothing does.
      */
     async create(userId: string, input: CreateOrganizationInput): Promise<OrganizationDto> {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { emailVerifiedAt: true },
+      });
+      if (!user?.emailVerifiedAt) {
+        throw new AppError(
+          ErrorCode.EMAIL_NOT_VERIFIED,
+          'Verify your email address before creating an organization.',
+        );
+      }
+      const trialPlan = await prisma.subscriptionPlan.findUnique({
+        where: { code: 'TRIAL' },
+        select: { id: true },
+      });
+      if (!trialPlan) throw new Error('Subscription plans are not seeded (run `yarn db:seed`).');
+
       // The id is generated first so the RLS context can be set to the new org.
       const organizationId = uuidv7();
       try {
@@ -30,6 +47,15 @@ export function createOrganizationsService(prisma: PrismaClient) {
           const ownerRoleId = roleIds.get('ORG_OWNER');
           if (!ownerRoleId) throw new Error('Owner role template missing');
           await repo.insertActiveMember(tx, organizationId, userId, [ownerRoleId]);
+          await tx.organizationSubscription.create({
+            data: {
+              organizationId,
+              planId: trialPlan.id,
+              status: 'TRIALING',
+              trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 60 * 60 * 1000),
+            },
+            select: { organizationId: true },
+          });
           await tx.user.update({
             where: { id: userId },
             data: { lastOrganizationId: organizationId },

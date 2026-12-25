@@ -137,6 +137,7 @@ export interface MemberDto {
   email: string;
   status: 'INVITED' | 'ACTIVE' | 'SUSPENDED' | 'REMOVED';
   roles: string[];
+  roleIds: string[];
   joinedAt: string | null;
 }
 

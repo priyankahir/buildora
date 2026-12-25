@@ -91,8 +91,28 @@ Optimistic concurrency: PATCH bodies include `version`; a mismatch → 409 `VERS
 | `GET /organization/roles` | ✓ + org header | `org.role.view` | |
 | `GET /permissions` | ✓ | – | Catalogue |
 
-Until sign-in exists (Phase 4), the running server answers **401** on every authenticated route.
-Tests use a test-only authenticator.
+### Added in Phase 4
+
+| Method & path | Auth | Permission | Notes |
+| --- | --- | --- | --- |
+| `GET /auth/csrf` | – | – | Issues the CSRF cookie; returns the token |
+| `POST /auth/register` | – | – | Always `202` (no enumeration); optional `invitationToken` |
+| `POST /auth/email/verify`, `POST /auth/email/resend` | – | – | Single-use link (24 h) |
+| `POST /auth/login` | – | – | Sets `__Host-bld_at` / `__Host-bld_rt` (HttpOnly); 10 failures → 15-min lock |
+| `POST /auth/refresh` | refresh cookie | – | Rotates; replay after 15 s revokes the session |
+| `POST /auth/logout` | – | – | Revokes the session, clears cookies |
+| `POST /auth/password/forgot`, `POST /auth/password/reset` | – | – | Reset signs out every device |
+| `GET /me` | ✓ | – | Profile incl. `emailVerified` |
+| `GET /me/sessions`, `DELETE /me/sessions/{id}`, `POST /me/sessions/revoke-others` | ✓ | – | Devices |
+| `POST /me/password` | ✓ | – | Change password; other devices signed out |
+| `GET /invitations/{token}` | – | – | Public preview (rate-limited) |
+| `POST /invitations/{token}/accept` | ✓ verified email | – | Must match the invited email |
+| `GET/POST /organization/invitations`, `DELETE /organization/invitations/{id}` | ✓ + org | `org.member.view` / `org.member.invite` | Escalation-guarded; plan member limit |
+| `PATCH /organization/members/{id}` (status), `PUT …/{id}/roles`, `DELETE …/{id}` | ✓ + org | `org.member.manage` | No self-changes; only Owners change Owners; last Owner protected |
+
+All POST/PUT/PATCH/DELETE requests need the `X-CSRF-Token` header matching the `bld_csrf` cookie.
+`/auth/*` and `/invitations/*` are rate-limited per IP (20 per 15 minutes by default); all of `/api`
+is limited to 300 requests per minute per IP. Counters live in Redis/Memurai when `REDIS_URL` is set.
 
 Validation note: Yup's built-in `.uuid()` only accepts UUID versions 1–5. Always use
 `uuidString()` from `@buildora/shared`, which accepts Buildora's UUIDv7 ids.

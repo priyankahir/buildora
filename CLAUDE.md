@@ -5,8 +5,20 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 
 ## Current phase
 
-Phase 0 approved (2026-12-25). **Phases 1–3 complete. Phase 4 (auth & onboarding) needs the
+Phase 0 approved (2026-12-25). **Phases 1–4 complete. Phase 5 (RBAC & security) needs the
 product owner's go-ahead.** See `docs/DEVELOPMENT_ROADMAP.md`.
+
+Auth patterns (Phase 4):
+- Browser → API only through `frontend/src/lib/api-client.ts` (cookies, CSRF header, org header,
+  one refresh-and-retry). Never read or store tokens in frontend code.
+- Every unsafe request needs CSRF: backend tests use `withCsrf()` (header-auth tests) or
+  `BrowserClient` (real cookie sessions) from `backend/src/test`.
+- Global auth tables are accessed with the plain Prisma client; tenant tables only via `withTenant`.
+  Invitation lookups use `withInvitationToken` + `bindInvitationTenant`.
+- Role grants always go through `assertCanGrantRoles` (escalation guards) in `modules/authz/grant-guards.ts`.
+- Development emails are `.eml` files in `backend/tmp/mail` (open them to click links).
+- On Windows, stopping a background `yarn dev` can leave child `node` processes on ports
+  3000/4000; check and stop them before restarting.
 
 Frontend patterns (Phase 3):
 - Build screens from `components/shared` + `components/layout`; never raw hex colours, use tokens.

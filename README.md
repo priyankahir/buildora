@@ -13,9 +13,34 @@ organization in its own isolated workspace.
 - Phase 1 (foundation): complete.
 - Phase 2 (database & multi-tenancy): complete. Organizations, memberships, roles and
   permissions with PostgreSQL Row-Level Security, proven by automated isolation tests.
-- **Phase 3 (design system): complete.** Brand tokens, app shell and reusable components.
+- Phase 3 (design system): complete. Brand tokens, app shell and reusable components.
   Preview (development only): http://localhost:3000/design-system and
   http://localhost:3000/preview/workspace
+- **Phase 4 (sign-in & onboarding): complete.** Register, verify email, sign in, sessions,
+  password reset, organizations with a 14-day trial, invitations and member management.
+
+## Trying it locally
+
+1. `yarn dev`, then open http://localhost:3000/register and create an account.
+2. Emails are not sent in development. They are saved as files in `backend/tmp/mail/`.
+   Open the newest `.eml` file (double-click opens it in Outlook or Windows Mail, or open it in
+   Notepad) and follow the **Verify email** link.
+3. Sign in, create your organization, and invite colleagues from **Settings → Members**.
+
+## Redis / Memurai (rate limiting)
+
+Sign-in and other sensitive endpoints are rate-limited. With Redis, the counters are shared and
+survive API restarts. Install **Memurai Developer** (Redis for Windows) once, in a PowerShell
+window opened with **Run as administrator**:
+
+```powershell
+winget install --id Memurai.MemuraiDeveloper
+```
+
+Then, in `backend/.env`, replace the line `# REDIS_URL=redis://localhost:6379 ...` with
+`REDIS_URL=redis://localhost:6379` and restart `yarn dev`. The readiness check
+(http://localhost:3000/api/v1/health/ready) then shows `"redis":"ok"`. Without Redis, development
+still works with in-memory counters. Production requires Redis.
 
 ## Getting started (Windows)
 

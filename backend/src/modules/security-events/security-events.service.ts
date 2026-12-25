@@ -1,9 +1,19 @@
-import type { Request } from 'express';
 import type { PrismaClient } from '../../database/prisma.js';
 import type { Logger } from '../../shared/logger.js';
+import type { RequestMeta } from '../../shared/request-meta.js';
 
 export type SecurityEventType =
-  'CROSS_TENANT_ACCESS_ATTEMPT' | 'INACTIVE_ORGANIZATION_ACCESS' | 'PERMISSION_DENIED';
+  | 'CROSS_TENANT_ACCESS_ATTEMPT'
+  | 'INACTIVE_ORGANIZATION_ACCESS'
+  | 'PERMISSION_DENIED'
+  | 'LOGIN_FAILED'
+  | 'LOGIN_LOCKED_OUT'
+  | 'LOGIN_SUCCEEDED'
+  | 'REFRESH_TOKEN_REUSE'
+  | 'PASSWORD_RESET'
+  | 'PASSWORD_CHANGED'
+  | 'SESSION_REVOKED'
+  | 'PRIVILEGE_ESCALATION_ATTEMPT';
 
 export interface SecurityEventInput {
   type: SecurityEventType;
@@ -18,7 +28,7 @@ export interface SecurityEventInput {
  */
 export function createSecurityEventsService(prisma: PrismaClient, logger: Logger) {
   return {
-    async record(req: Request, event: SecurityEventInput): Promise<void> {
+    async record(meta: RequestMeta, event: SecurityEventInput): Promise<void> {
       try {
         // createMany issues a plain INSERT without RETURNING: the app role has INSERT
         // but deliberately no SELECT on this table, so `create` would be refused.
@@ -27,10 +37,10 @@ export function createSecurityEventsService(prisma: PrismaClient, logger: Logger
             type: event.type,
             organizationId: event.organizationId ?? null,
             userId: event.userId ?? null,
-            ip: req.ip?.slice(0, 45) ?? null,
-            userAgent: req.get('user-agent')?.slice(0, 500) ?? null,
-            requestId: typeof req.id === 'string' ? req.id.slice(0, 64) : null,
-            ...(event.metadata ? { metadata: event.metadata } : {}),
+            ip: meta.ip,
+            userAgent: meta.userAgent,
+            requestId: meta.requestId,
+            metadata: { method: meta.method, path: meta.path, ...event.metadata },
           },
         });
       } catch (err) {

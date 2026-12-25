@@ -13,7 +13,7 @@ import {
   ownerPrisma,
   testPrisma,
 } from '../../../test/db.js';
-import { hasTestDatabase, TEST_USER_HEADER } from '../../../test/helpers.js';
+import { hasTestDatabase, TEST_USER_HEADER, withCsrf } from '../../../test/helpers.js';
 
 /**
  * Tenancy through the HTTP API (docs/SECURITY_TEST_PLAN.md SEC-TEN, AC, PE).
@@ -24,9 +24,9 @@ describe.skipIf(!hasTestDatabase)('organizations & tenant context (API)', () => 
 
   const as = (userId: string) => ({
     get: (url: string) => request(app).get(url).set(TEST_USER_HEADER, userId),
-    post: (url: string) => request(app).post(url).set(TEST_USER_HEADER, userId),
-    patch: (url: string) => request(app).patch(url).set(TEST_USER_HEADER, userId),
-    put: (url: string) => request(app).put(url).set(TEST_USER_HEADER, userId),
+    post: (url: string) => withCsrf(request(app).post(url)).set(TEST_USER_HEADER, userId),
+    patch: (url: string) => withCsrf(request(app).patch(url)).set(TEST_USER_HEADER, userId),
+    put: (url: string) => withCsrf(request(app).put(url)).set(TEST_USER_HEADER, userId),
   });
 
   beforeAll(async () => {

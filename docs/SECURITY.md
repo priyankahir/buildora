@@ -21,6 +21,24 @@ credentials) · workers ↔ queue (payloads re-validated).
 
 ## 2. Authentication
 
+**Implemented in Phase 4 (2026-12-25)**: `backend/src/modules/auth/*`, `middlewares/csrf.ts`,
+`middlewares/rate-limit.ts`; tests in `modules/auth/__tests__` and `modules/invitations/__tests__`.
+
+Deliberate differences from the original design below:
+- **Session revocation:** the session row is checked in the database on every request (one
+  primary-key lookup) instead of a Redis denylist. Revocation (logout, sign out other devices,
+  password reset, token reuse) is immediate and there is no cache to keep in sync.
+- **Refresh rotation grace:** a refresh token re-presented within 15 seconds of its first use (two
+  tabs refreshing at the same moment) is rotated again instead of being treated as theft. After
+  15 seconds, a replay revokes the whole session. The web client also serialises refreshes per tab.
+- **Deferred:** MFA (TOTP) moves to Phase 5. The breached-password (HIBP) check is deferred; a small
+  common-password list is enforced now. The nonce-based Content-Security-Policy on the web app is
+  deferred to Phase 5 hardening.
+- **Email delivery:** development writes `.eml` files to `backend/tmp/mail` (emails contain sign-in
+  links, so they are never logged). Real delivery (SES/SMTP) arrives with deployment (Phase 10).
+- **Registration answers identically** for new and existing emails. Existing accounts receive a
+  "you already have an account" email; registering from an invitation link marks the email verified.
+
 | Control | Design |
 | --- | --- |
 | Password hashing | Argon2id (memory 19 MiB, t=2, p=1 minimum, per OWASP), tuned to ~100–250 ms on prod hardware; params stored in the hash string so they can be upgraded on login |

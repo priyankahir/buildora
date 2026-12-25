@@ -96,13 +96,17 @@ export function UserMenu({ onSignOut }: { onSignOut?: () => void }) {
           <p className="mt-1 truncate text-xs text-muted-foreground">{context.roles.join(', ')}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem disabled>
-          <UserRound aria-hidden />
-          Profile
+        <DropdownMenuItem asChild>
+          <Link href={workspaceHref(context.organization.slug, '/account')}>
+            <UserRound aria-hidden />
+            Account & security
+          </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem disabled>
-          <MonitorSmartphone aria-hidden />
-          Sessions & devices
+        <DropdownMenuItem asChild>
+          <Link href={workspaceHref(context.organization.slug, '/account')}>
+            <MonitorSmartphone aria-hidden />
+            Sessions & devices
+          </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!onSignOut} onSelect={onSignOut}>

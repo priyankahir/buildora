@@ -59,6 +59,11 @@ function New-EnvContent([string]$nodeEnv, [string]$database, [hashtable]$pw, [st
     'DATABASE_POOL_MAX=10',
     ('MIGRATION_DATABASE_URL=' + ($base -f 'buildora_owner', $pw.owner)),
     ('SYSTEM_DATABASE_URL=' + ($base -f 'buildora_system', $pw.system)),
+    'APP_ORIGIN=http://localhost:3000',
+    ('JWT_ACCESS_SECRET=' + (New-Secret) + (New-Secret)),
+    $(if ($nodeEnv -eq 'test') { 'COOKIE_SECURE=false' } else { 'COOKIE_SECURE=true' }),
+    $(if ($nodeEnv -eq 'test') { 'EMAIL_TRANSPORT=memory' } else { 'EMAIL_TRANSPORT=file' }),
+    '# REDIS_URL=redis://localhost:6379  (enable after installing Memurai)',
     ''
   ) -join "`n"
 }

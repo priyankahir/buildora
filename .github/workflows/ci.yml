@@ -26,6 +26,12 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
 
     env:
       # Ephemeral CI-only role passwords (the database is destroyed after the job).
@@ -66,6 +72,11 @@ jobs:
           DATABASE_URL=postgresql://buildora_app:${CI_APP_PW}@localhost:5432/buildora_test
           MIGRATION_DATABASE_URL=postgresql://buildora_owner:${CI_OWNER_PW}@localhost:5432/buildora_test
           SYSTEM_DATABASE_URL=postgresql://buildora_system:${CI_SYSTEM_PW}@localhost:5432/buildora_test
+          APP_ORIGIN=http://localhost:3000
+          JWT_ACCESS_SECRET=$(openssl rand -base64 48)
+          COOKIE_SECURE=false
+          EMAIL_TRANSPORT=memory
+          REDIS_URL=redis://localhost:6379
           EOF
 
       - name: Format check

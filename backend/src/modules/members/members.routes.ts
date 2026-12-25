@@ -1,16 +1,44 @@
 import { Router, type RequestHandler } from 'express';
+import * as yup from 'yup';
+import { setMemberRolesSchema, setMemberStatusSchema, uuidString } from '@buildora/shared';
 import { getTenant } from '../../middlewares/authenticate.js';
 import { requirePermission } from '../../middlewares/require-permission.js';
 import { validate, validated } from '../../middlewares/validate.js';
 import { cursorQuerySchema } from '../../shared/pagination.js';
 import type { MembersService } from './members.service.js';
 
-/** /organization/members — read-only in Phase 2; invitations and changes arrive in Phase 4. */
+const memberParams = yup.object({ memberId: uuidString().required() });
+
+/** /organization/members */
 export function membersRoutes(service: MembersService): Router {
   const list: RequestHandler = async (req, res) => {
-    const query = validated(req, 'query', cursorQuerySchema);
-    const { items, meta } = await service.list(getTenant(req), query);
+    const { items, meta } = await service.list(
+      getTenant(req),
+      validated(req, 'query', cursorQuerySchema),
+    );
     res.json({ data: items, meta });
+  };
+  const setStatus: RequestHandler = async (req, res) => {
+    const { memberId } = validated(req, 'params', memberParams);
+    await service.setStatus(
+      getTenant(req),
+      memberId,
+      validated(req, 'body', setMemberStatusSchema).status,
+    );
+    res.status(204).end();
+  };
+  const setRoles: RequestHandler = async (req, res) => {
+    const { memberId } = validated(req, 'params', memberParams);
+    await service.setRoles(
+      getTenant(req),
+      memberId,
+      validated(req, 'body', setMemberRolesSchema).roleIds,
+    );
+    res.status(204).end();
+  };
+  const remove: RequestHandler = async (req, res) => {
+    await service.remove(getTenant(req), validated(req, 'params', memberParams).memberId);
+    res.status(204).end();
   };
 
   const router = Router();
@@ -19,6 +47,24 @@ export function membersRoutes(service: MembersService): Router {
     requirePermission('org.member.view'),
     validate({ query: cursorQuerySchema }),
     list,
+  );
+  router.patch(
+    '/:memberId',
+    requirePermission('org.member.manage'),
+    validate({ params: memberParams, body: setMemberStatusSchema }),
+    setStatus,
+  );
+  router.put(
+    '/:memberId/roles',
+    requirePermission('org.member.manage'),
+    validate({ params: memberParams, body: setMemberRolesSchema }),
+    setRoles,
+  );
+  router.delete(
+    '/:memberId',
+    requirePermission('org.member.manage'),
+    validate({ params: memberParams }),
+    remove,
   );
   return router;
 }

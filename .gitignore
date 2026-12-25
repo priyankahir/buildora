@@ -34,3 +34,6 @@ Thumbs.db
 
 # local tooling
 .claude/settings.local.json
+
+# local dev mailbox and scratch
+backend/tmp/

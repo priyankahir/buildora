@@ -3,6 +3,7 @@ import { ErrorCode } from '@buildora/shared';
 import type { PrismaClient } from '../../database/prisma.js';
 import { withTenant } from '../../database/tenant.js';
 import { AppError } from '../../shared/errors/app-error.js';
+import { requestMeta } from '../../shared/request-meta.js';
 import type { TenantContext } from '../../types/context.js';
 import type { SecurityEventsService } from '../security-events/security-events.service.js';
 import type { AuthzService } from './authz.service.js';
@@ -31,16 +32,15 @@ export async function verifyOrganizationAccess(
   );
 
   if (check.outcome === 'not_member') {
-    await securityEvents.record(req, {
+    await securityEvents.record(requestMeta(req), {
       type: 'CROSS_TENANT_ACCESS_ATTEMPT',
       organizationId,
       userId,
-      metadata: { method: req.method, path: req.originalUrl.slice(0, 200) },
     });
     throw new AppError(ErrorCode.ORGANIZATION_NOT_FOUND, 'Organization not found.');
   }
   if (check.outcome === 'inactive_organization') {
-    await securityEvents.record(req, {
+    await securityEvents.record(requestMeta(req), {
       type: 'INACTIVE_ORGANIZATION_ACCESS',
       organizationId,
       userId,

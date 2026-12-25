@@ -5,6 +5,14 @@ Status: **Phase 2 implemented**: `users`, `organizations`, `organization_setting
 `security_events` (see `backend/prisma/schema.prisma`). Everything else below is still the
 proposed design, refined in the phase that builds it.
 
+Phase 4 added: `user_sessions`, `refresh_tokens`, `email_verification_tokens`,
+`password_reset_tokens` (global, hashed tokens, app role cannot delete), `organization_invitations`
+(RLS + a read-only policy keyed on `app.invitation_token_hash`, so a valid emailed token unlocks
+exactly one row), `subscription_plans` (platform catalogue, seeded insert-only) and
+`organization_subscriptions` (RLS; a TRIAL row is created with every organization).
+`organization_invitations.role_ids` is a UUID array validated against the organization's roles when
+the invitation is accepted.
+
 Phase 2 deviations from the original proposal:
 - IDs default to `uuid(7)` in Prisma; the app generates UUIDv7 itself when it needs the id
   before inserting (`backend/src/shared/ids.ts`).

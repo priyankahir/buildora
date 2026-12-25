@@ -26,9 +26,47 @@ const envSchema = yup.object({
     .required()
     .matches(/^postgres(ql)?:\/\//, { message: 'must be a PostgreSQL connection string' }),
   DATABASE_POOL_MAX: yup.number().integer().min(1).max(100).default(10),
+
+  /** Public origin of the web app, e.g. https://app.buildora.com (email links, Origin check). */
+  APP_ORIGIN: yup
+    .string()
+    .required()
+    .matches(/^https?:\/\/[^/\s]+$/, { message: 'must be an origin like https://app.example.com' }),
+  /** HMAC secret for access tokens. At least 32 characters of randomness. */
+  JWT_ACCESS_SECRET: yup.string().required().min(32),
+  ACCESS_TOKEN_TTL_SECONDS: yup.number().integer().min(60).max(3600).default(600),
+  REFRESH_TOKEN_TTL_DAYS: yup.number().integer().min(1).max(60).default(14),
+  SESSION_ABSOLUTE_DAYS: yup.number().integer().min(1).max(90).default(30),
+  /** Secure cookies (HTTPS only). Forced on in production; tests run over plain HTTP. */
+  COOKIE_SECURE: yup.boolean().default(true),
+
+  /** Redis/Memurai for shared rate-limit counters. Required in production. */
+  REDIS_URL: yup
+    .string()
+    .matches(/^rediss?:\/\//, {
+      message: 'must be a redis:// or rediss:// URL',
+      excludeEmptyString: true,
+    })
+    .optional(),
+
+  /** Email delivery: "file" writes .eml files (development), "memory" is for tests. */
+  EMAIL_TRANSPORT: yup
+    .string()
+    .oneOf(['file', 'memory'] as const)
+    .default('file'),
+  EMAIL_FROM: yup.string().default('Buildora <no-reply@buildora.local>'),
+  EMAIL_FILE_DIR: yup.string().default('tmp/mail'),
 });
 
 export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+
+export interface AuthConfig {
+  jwtAccessSecret: string;
+  accessTokenTtlSeconds: number;
+  refreshTokenTtlDays: number;
+  sessionAbsoluteDays: number;
+  cookieSecure: boolean;
+}
 
 export interface AppConfig {
   nodeEnv: 'development' | 'test' | 'production';
@@ -39,6 +77,10 @@ export interface AppConfig {
   trustProxy: number;
   databaseUrl: string;
   databasePoolMax: number;
+  appOrigin: string;
+  auth: AuthConfig;
+  redisUrl: string | undefined;
+  email: { transport: 'file' | 'memory'; from: string; fileDir: string };
 }
 
 export class ConfigError extends Error {
@@ -75,14 +117,37 @@ export function parseConfig(source: NodeJS.ProcessEnv): AppConfig {
     throw error;
   }
 
+  const isProduction = env.NODE_ENV === 'production';
+  const problems: string[] = [];
+  if (isProduction && !env.REDIS_URL) problems.push('REDIS_URL: required in production');
+  if (isProduction && !env.APP_ORIGIN.startsWith('https://')) {
+    problems.push('APP_ORIGIN: must use https in production');
+  }
+  if (isProduction && env.EMAIL_TRANSPORT !== 'file') {
+    // Real delivery (SES/SMTP) is added with deployment (Phase 10).
+    problems.push('EMAIL_TRANSPORT: memory transport is for tests only');
+  }
+  if (problems.length > 0) throw new ConfigError(problems);
+
   return {
     nodeEnv: env.NODE_ENV,
-    isProduction: env.NODE_ENV === 'production',
+    isProduction,
     port: env.PORT,
     logLevel: env.LOG_LEVEL,
     logPretty: env.LOG_PRETTY,
     trustProxy: env.TRUST_PROXY,
     databaseUrl: env.DATABASE_URL,
     databasePoolMax: env.DATABASE_POOL_MAX,
+    appOrigin: env.APP_ORIGIN,
+    auth: {
+      jwtAccessSecret: env.JWT_ACCESS_SECRET,
+      accessTokenTtlSeconds: env.ACCESS_TOKEN_TTL_SECONDS,
+      refreshTokenTtlDays: env.REFRESH_TOKEN_TTL_DAYS,
+      sessionAbsoluteDays: env.SESSION_ABSOLUTE_DAYS,
+      // Never allow insecure cookies in production, whatever the env says.
+      cookieSecure: isProduction ? true : env.COOKIE_SECURE,
+    },
+    redisUrl: env.REDIS_URL || undefined,
+    email: { transport: env.EMAIL_TRANSPORT, from: env.EMAIL_FROM, fileDir: env.EMAIL_FILE_DIR },
   };
 }

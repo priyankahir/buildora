@@ -18,6 +18,14 @@ export const ErrorCode = {
   ORGANIZATION_NOT_FOUND: 'ORGANIZATION_NOT_FOUND',
   /** Organization is suspended or closed. */
   ORGANIZATION_INACTIVE: 'ORGANIZATION_INACTIVE',
+  /** Access token expired: the client should call /auth/refresh once and retry. */
+  TOKEN_EXPIRED: 'TOKEN_EXPIRED',
+  INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+  EMAIL_NOT_VERIFIED: 'EMAIL_NOT_VERIFIED',
+  CSRF_FAILED: 'CSRF_FAILED',
+  /** Email link (verification, reset, invitation) is invalid, used or expired. */
+  INVALID_OR_EXPIRED_LINK: 'INVALID_OR_EXPIRED_LINK',
+  PLAN_LIMIT_REACHED: 'PLAN_LIMIT_REACHED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -37,4 +45,10 @@ export const errorStatus: Record<ErrorCode, number> = {
   ORGANIZATION_HEADER_REQUIRED: 400,
   ORGANIZATION_NOT_FOUND: 404,
   ORGANIZATION_INACTIVE: 403,
+  TOKEN_EXPIRED: 401,
+  INVALID_CREDENTIALS: 401,
+  EMAIL_NOT_VERIFIED: 403,
+  CSRF_FAILED: 403,
+  INVALID_OR_EXPIRED_LINK: 400,
+  PLAN_LIMIT_REACHED: 409,
 };

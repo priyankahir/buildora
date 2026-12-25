@@ -1,9 +1,12 @@
 import type { Request } from 'express';
 import { pino } from 'pino';
-import { createApp } from '../app.js';
+import type { Test } from 'supertest';
+import { createApp, type AppDependencies } from '../app.js';
+import type { AppConfig } from '../config/env.js';
 import type { DatabaseProbe, DatabaseRoleInfo } from '../database/database-probe.js';
 import type { PrismaClient } from '../database/prisma.js';
 import type { Authenticator } from '../middlewares/authenticate.js';
+import { memoryTransport } from '../modules/email/email.service.js';
 import { isUuid } from '../shared/ids.js';
 
 export const silentLogger = pino({ level: 'silent' });
@@ -22,16 +25,49 @@ export function fakeDatabase(overrides: Partial<DatabaseProbe> = {}): DatabasePr
   };
 }
 
+/** A complete config for tests (plain HTTP, memory email, insecure-cookie names). */
+export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  return {
+    nodeEnv: 'test',
+    isProduction: false,
+    port: 0,
+    logLevel: 'silent',
+    logPretty: false,
+    trustProxy: 0,
+    databaseUrl: process.env['DATABASE_URL'] ?? 'postgresql://unused/unused',
+    databasePoolMax: 5,
+    appOrigin: 'http://localhost:3000',
+    auth: {
+      jwtAccessSecret: 'test-only-secret-that-is-long-enough-to-be-valid-0001',
+      accessTokenTtlSeconds: 600,
+      refreshTokenTtlDays: 14,
+      sessionAbsoluteDays: 30,
+      cookieSecure: false,
+    },
+    redisUrl: undefined,
+    email: { transport: 'memory', from: 'Buildora <test@buildora.local>', fileDir: 'tmp/mail' },
+    ...overrides,
+  };
+}
+
 export const TEST_USER_HEADER = 'x-test-user-id';
+export const TEST_CSRF = 'test-csrf-token-value';
 
 /**
  * TEST-ONLY authenticator: trusts a user id in a header. It exists only under
- * src/test and is never wired into the real server (which uses Phase 4 sessions).
+ * src/test and is never wired into the real server (which uses session cookies).
  */
 export const headerAuthenticator: Authenticator = (req: Request) => {
   const userId = req.get(TEST_USER_HEADER);
   return Promise.resolve(isUuid(userId) ? { userId, sessionId: null } : null);
 };
+
+/** Add the double-submit CSRF cookie + header a real browser client would send. */
+export function withCsrf(test: Test, extraCookies: string[] = []): Test {
+  return test
+    .set('Cookie', [`bld_csrf=${TEST_CSRF}`, ...extraCookies])
+    .set('X-CSRF-Token', TEST_CSRF);
+}
 
 /** A Prisma stand-in for tests that never reach the database. */
 const unusedPrisma = new Proxy({} as PrismaClient, {
@@ -41,14 +77,25 @@ const unusedPrisma = new Proxy({} as PrismaClient, {
 });
 
 export function buildTestApp(
-  options: { database?: DatabaseProbe; isProduction?: boolean; prisma?: PrismaClient } = {},
+  options: Partial<Omit<AppDependencies, 'config'>> & {
+    isProduction?: boolean;
+    config?: AppConfig;
+  } = {},
 ) {
+  const { isProduction, config, ...rest } = options;
   return createApp({
-    config: { isProduction: options.isProduction ?? false, trustProxy: 0 },
+    config: config ?? testConfig({ isProduction: isProduction ?? false }),
     logger: silentLogger,
-    database: options.database ?? fakeDatabase(),
-    prisma: options.prisma ?? unusedPrisma,
+    database: fakeDatabase(),
+    prisma: unusedPrisma,
     authenticator: headerAuthenticator,
+    emailTransport: memoryTransport(),
+    redis: null,
+    rateLimits: {
+      api: { windowMs: 60_000, limit: 100_000 },
+      auth: { windowMs: 60_000, limit: 100_000 },
+    },
+    ...rest,
   });
 }
 

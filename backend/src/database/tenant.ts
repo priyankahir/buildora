@@ -79,3 +79,45 @@ export async function withUserContext<T>(
     { timeout: DEFAULT_TIMEOUT_MS, maxWait: MAX_WAIT_MS },
   );
 }
+
+declare const invitationBrand: unique symbol;
+
+/**
+ * Transaction in which exactly one invitation is readable: the one whose token hash
+ * was presented (RLS policy `invitation_by_token`). Possessing the emailed token is
+ * the capability — no organization or user context is needed to read it.
+ */
+export type InvitationTx = Prisma.TransactionClient & { readonly [invitationBrand]: true };
+
+const TOKEN_HASH = /^[0-9a-f]{64}$/;
+
+export async function withInvitationToken<T>(
+  prisma: PrismaClient,
+  tokenHash: string,
+  fn: (tx: InvitationTx) => Promise<T>,
+): Promise<T> {
+  if (!TOKEN_HASH.test(tokenHash)) throw new Error('Invalid invitation token hash.');
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.invitation_token_hash', ${tokenHash}, true)`;
+      return fn(tx as InvitationTx);
+    },
+    { timeout: DEFAULT_TIMEOUT_MS, maxWait: MAX_WAIT_MS },
+  );
+}
+
+/**
+ * After an invitation has been found by its token, act inside that invitation's
+ * organization (e.g. to show its name or create the membership). The organization id
+ * comes from the database row the token unlocked — never from client input.
+ */
+export async function bindInvitationTenant(
+  tx: InvitationTx,
+  scope: { organizationId: string; userId?: string },
+): Promise<TenantTx> {
+  assertUuid(scope.organizationId, 'organization id');
+  if (scope.userId) assertUuid(scope.userId, 'user id');
+  await tx.$queryRaw`SELECT set_config('app.org_id', ${scope.organizationId}, true),
+                            set_config('app.user_id', ${scope.userId ?? ''}, true)`;
+  return tx as unknown as TenantTx;
+}

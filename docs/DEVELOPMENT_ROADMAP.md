@@ -1,6 +1,12 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–3 complete. Phase 4 awaiting go-ahead.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–4 complete. Phase 5 awaiting go-ahead.**
+
+Phase 4 results: registration, email verification, login with lockout, refresh rotation with
+reuse detection, logout, password reset and change, device sessions, CSRF protection, rate limiting
+(Redis/Memurai-backed when configured), organization onboarding with a 14-day trial, invitations,
+member management with privilege-escalation guards, and the real workspace UI (sign-in pages,
+workspace picker, members, account security). MFA moved to Phase 5. 184 automated tests.
 
 Phase 3 results: design tokens, app shell (sidebar, header, organization and project switchers,
 Ctrl+K search, quick create, notifications, user menu), DataTable, forms, dialogs, drawer,

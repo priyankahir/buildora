@@ -17,7 +17,9 @@ describe('API foundation', () => {
   it('GET /api/v1/health/ready returns ok when the database responds', async () => {
     const res = await request(buildTestApp()).get('/api/v1/health/ready');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ data: { status: 'ok', checks: { database: 'ok' } } });
+    expect(res.body).toEqual({
+      data: { status: 'ok', checks: { database: 'ok', redis: 'not_configured' } },
+    });
   });
 
   it('readiness returns 503 without leaking the underlying error', async () => {

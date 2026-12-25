@@ -47,6 +47,9 @@ model User {
 
   memberships          OrganizationMember[]
   createdOrganizations Organization[]       @relation("OrganizationCreatedBy")
+  sessions             UserSession[]
+  verificationTokens   EmailVerificationToken[]
+  passwordResetTokens  PasswordResetToken[]
 
   @@map("users")
 }
@@ -73,9 +76,11 @@ model Organization {
   updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   createdBy User                  @relation("OrganizationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  settings  OrganizationSettings?
-  members   OrganizationMember[]
-  roles     Role[]
+  settings     OrganizationSettings?
+  subscription OrganizationSubscription?
+  members      OrganizationMember[]
+  roles        Role[]
+  invitations  OrganizationInvitation[]
 
   @@map("organizations")
 }
@@ -120,6 +125,7 @@ model OrganizationMember {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   user         User         @relation(fields: [userId], references: [id], onDelete: Restrict)
   roles        MemberRole[]
+  invitationsSent OrganizationInvitation[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -210,4 +216,141 @@ model SecurityEvent {
   @@index([userId, createdAt])
   @@index([type, createdAt])
   @@map("security_events")
+}
+
+// ─── Authentication (global, no RLS; accessed only by the auth module) ─────────
+
+/// One signed-in device. Access tokens carry the session id (sid); every request
+/// checks that the session is still valid, so revocation applies immediately.
+model UserSession {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt   DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  /// Absolute lifetime: the user must sign in again after this, whatever the activity.
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokeReason String?   @map("revoke_reason") @db.VarChar(40)
+  ip           String?   @db.VarChar(45)
+  userAgent    String?   @map("user_agent") @db.VarChar(500)
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  refreshTokens RefreshToken[]
+
+  @@index([userId, revokedAt])
+  @@map("user_sessions")
+}
+
+/// Opaque refresh tokens, stored as SHA-256 hashes. Rotated on every use; presenting
+/// an already-used token is treated as theft and revokes the whole session.
+model RefreshToken {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  sessionId    String    @map("session_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash") @db.Char(64)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt       DateTime? @map("used_at") @db.Timestamptz(3)
+  replacedById String?   @map("replaced_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  session UserSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("email_verification_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+// ─── Invitations (tenant-owned; RLS + lookup-by-token policy) ──────────────────
+
+model OrganizationInvitation {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  email             String    @db.Citext
+  tokenHash         String    @unique @map("token_hash") @db.Char(64)
+  /// Validated against the organization's roles when accepted (deleted roles are skipped).
+  roleIds           String[]  @map("role_ids") @db.Uuid
+  invitedByMemberId String    @map("invited_by_member_id") @db.Uuid
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(3)
+  acceptedAt        DateTime? @map("accepted_at") @db.Timestamptz(3)
+  acceptedByUserId  String?   @map("accepted_by_user_id") @db.Uuid
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invitedBy    OrganizationMember @relation(fields: [organizationId, invitedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, email])
+  @@map("organization_invitations")
+}
+
+// ─── Subscriptions ─────────────────────────────────────────────────────────────
+
+/// Platform catalogue (decision PD-1). Plans are data: editable without a deploy.
+model SubscriptionPlan {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  code         String   @unique @db.VarChar(30)
+  name         String   @db.VarChar(80)
+  /// NULL = unlimited.
+  maxProjects  Int?     @map("max_projects")
+  maxMembers   Int?     @map("max_members")
+  storageGb    Int?     @map("storage_gb")
+  /// Indicative monthly price in INR; NULL = custom quote.
+  priceMonthly Decimal? @map("price_monthly") @db.Decimal(18, 2)
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  subscriptions OrganizationSubscription[]
+
+  @@map("subscription_plans")
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+
+model OrganizationSubscription {
+  organizationId   String             @id @map("organization_id") @db.Uuid
+  planId           String             @map("plan_id") @db.Uuid
+  status           SubscriptionStatus @default(TRIALING)
+  trialEndsAt      DateTime?          @map("trial_ends_at") @db.Timestamptz(3)
+  currentPeriodEnd DateTime?          @map("current_period_end") @db.Timestamptz(3)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  plan         SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([planId])
+  @@map("organization_subscriptions")
 }
