@@ -1,0 +1,58 @@
+# Buildora — working rules for Claude Code
+
+Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
+`docs/TENANT_ISOLATION.md` before touching any backend or database code.
+
+## Current phase
+
+Phase 0 approved (2026-12-25). **Phase 1 (foundation) complete. Phase 2 needs the
+product owner's go-ahead.** See `docs/DEVELOPMENT_ROADMAP.md`.
+
+Pinned versions (compatibility constraints, do not bump casually):
+- TypeScript **6.0.x**: typescript-eslint and eslint-config-next do not support TS 7 yet.
+- ESLint **9**: eslint-plugin-react (via eslint-config-next) does not support ESLint 10.
+- Prisma **7.10.x**: Prisma 8 requires Node ≥ 24.11 (local Node is 24.8).
+- Prisma 7 specifics: `backend/prisma.config.ts` holds the CLI datasource (owner role); the
+  runtime client uses `@prisma/adapter-pg` with the app role; the generated client lives in
+  `backend/src/generated/prisma` (gitignored; `prisma generate` runs before build/test/typecheck).
+- Next.js 16: read `node_modules/next/dist/docs/` before using unfamiliar APIs.
+
+## Stack (fixed — do not substitute)
+
+- Frontend: Next.js (App Router) · TypeScript strict · Tailwind · shadcn/ui · React Hook Form
+  · **Yup** · TanStack Query · Zustand · TanStack Table · Recharts · Lucide · Framer Motion (subtle only)
+- Backend: Node.js · Express · TypeScript strict · Prisma · **Yup** · REST `/api/v1`
+- Data: PostgreSQL (UUID PKs, NUMERIC money, TIMESTAMPTZ, RLS) · Redis · BullMQ · S3
+- Tooling: **Yarn 4** workspaces (`node-modules` linker) · ESLint · Prettier · Vitest · Playwright · Docker
+- Commands: `yarn dev`, `yarn test`, `yarn lint`, `yarn typecheck`, `yarn format:check`, `yarn build`
+- Local DB: native PostgreSQL 16 on Windows; `scripts/setup-local-db.ps1` creates roles/databases
+- Never use Zod. Never add a package without stating why and checking for overlap.
+
+## Non-negotiable rules
+
+1. **Tenant isolation**: every tenant-owned table has `organization_id`; every tenant
+   query runs inside `withTenant(ctx, fn)` so Postgres RLS is active. Never accept an
+   organization id from the client without verifying active membership on the server.
+2. **Authorization is backend-only**. Hidden buttons are UX, not security. Every
+   sensitive endpoint declares `requirePermission('module.resource.action')`.
+3. **Money** is `NUMERIC` / `Prisma.Decimal`. Never `number`/float for amounts.
+4. **Financial records are never deleted or edited after posting** — reverse instead.
+5. **Critical workflows are transactional** (booking, payment, allocation, stock, posting).
+6. **No secrets in code, logs, docs or commits.** Tokens live only in HttpOnly cookies.
+7. **No custom-domain functionality** (registration, DNS, SSL, domain mapping) — out of scope.
+8. **Database safety**: explain every migration; never reset/drop/destructive-migrate
+   without explicit approval. Follow `docs/DATABASE_MIGRATION_POLICY.md`.
+9. Module layout: `routes → controller → service → repository`, Yup schemas in
+   `validation`, tests beside the module. No business logic in controllers.
+10. Keep docs in `docs/` in sync with the implementation.
+
+## Definition of done
+
+Requirements met · Yup validation · permissions enforced · tenant isolation tested ·
+loading/empty/error states · tests + `tsc` + lint pass · docs updated · no known
+critical security issue. Report per `docs/DEVELOPMENT_ROADMAP.md` §"Task report format".
+
+## Explaining work
+
+The product owner is not necessarily a backend/DB/infra expert. Explain decisions in
+plain language, briefly. Ask before destructive operations or unapproved features.

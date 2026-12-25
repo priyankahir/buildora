@@ -1,0 +1,186 @@
+# Business Workflows
+
+Status: **Proposed (Phase 0).** Each workflow is a state machine owned by one service. Only that
+service changes the status. Every transition runs in one DB transaction, writes an audit record,
+and emits a domain event (for notifications, dashboards and search).
+
+---
+
+## 1. Lead → booking → customer account
+
+```mermaid
+flowchart LR
+  L[Lead created] --> AS[Assigned] --> FU[Follow-ups] --> SV[Site visit] --> SEL[Unit selected]
+  SEL --> AV{Available?}
+  AV -- no --> SEL
+  AV -- yes --> H[Hold / temporary reservation]
+  H --> C[Booking confirmed] --> PS[Payment schedule generated] --> AG[Agreement tracked] --> CA[Customer account active]
+```
+
+### 1.1 Lead states
+`NEW → CONTACTED → QUALIFIED → SITE_VISIT_SCHEDULED → SITE_VISIT_DONE → NEGOTIATION → WON | LOST`
+(`LOST` requires a reason; `WON` happens automatically when a booking is confirmed for the lead's customer.)
+
+- **Duplicate detection**: on create/import, normalise phone (E.164) and email and search
+  within the org. Show possible duplicates; the user merges or proceeds. Not a hard block,
+  because family members share phones.
+- **Assignment**: manual, or round-robin by project/team (Phase 9 automation). Reassignment is audited.
+- **Conversion**: a lead converts to a customer (creating a new one or linking an existing one) at
+  hold time, or earlier if the user chooses.
+
+### 1.2 Unit availability (derived from bookings + management actions)
+
+| Status | Set by |
+| --- | --- |
+| AVAILABLE | Default; after cancellation/expiry |
+| BLOCKED | Management hold (`property.block`), e.g. reserved for owner/landowner share |
+| ON_HOLD | Booking in ON_HOLD |
+| BOOKED | Booking CONFIRMED / AGREEMENT_SIGNED |
+| SOLD | Booking REGISTERED |
+| NOT_FOR_SALE | Configuration |
+
+### 1.3 Booking state machine
+
+```mermaid
+stateDiagram-v2
+  [*] --> ON_HOLD: hold (booking.hold)
+  ON_HOLD --> EXPIRED: hold_expires_at passed (sweeper / lazy)
+  ON_HOLD --> CANCELLED: released by user
+  ON_HOLD --> PENDING_APPROVAL: confirm, approval rule matches (e.g. discount)
+  ON_HOLD --> CONFIRMED: confirm (booking.confirm) + booking amount recorded or waived
+  PENDING_APPROVAL --> CONFIRMED: approved (booking.approve)
+  PENDING_APPROVAL --> CANCELLED: rejected
+  CONFIRMED --> AGREEMENT_SIGNED: agreement executed (doc uploaded)
+  AGREEMENT_SIGNED --> REGISTERED: sale deed registered
+  CONFIRMED --> CANCELLED: cancel (booking.cancel) + cancellation record
+  AGREEMENT_SIGNED --> CANCELLED: cancel + approval
+  REGISTERED --> CANCELLED: booking.cancel_registered + approval (rare)
+  CONFIRMED --> TRANSFERRED: transfer (new owner, same unit)
+  AGREEMENT_SIGNED --> TRANSFERRED: transfer
+  TRANSFERRED --> [*]
+  EXPIRED --> [*]
+  CANCELLED --> [*]
+```
+
+Transfer note: the transfer records the ownership change in `booking_transfers` and moves the
+booking's current applicant. Depending on legal practice it either keeps the booking row
+(status returns to its prior live state) or closes it as TRANSFERRED and opens a successor
+booking. **Recommendation: successor booking** linked by `transferred_from_booking_id`, so every
+booking has one owner history. The partial unique index treats TRANSFERRED as not live, so
+the successor can be created in the same transaction.
+
+Rules (all enforced in the service, with the DB index as the final guard):
+- Hold: algorithm in `DATABASE_SCHEMA.md` §8. Hold duration comes from org settings (default 24 h).
+- Confirm: re-lock the unit and booking; the hold must not be expired; price components are
+  snapshotted; the payment schedule is generated from the plan; the unit becomes BOOKED;
+  the lead becomes WON.
+- Cancel: compute refund = paid − deductions (per org cancellation policy); this creates a
+  refund payable and the journal entries on approval. Finalised payments are **reversed**,
+  not deleted. The unit returns to AVAILABLE.
+- Every transition writes `audit_logs` and notifies the assigned sales member.
+- The payment status is validated before AGREEMENT_SIGNED (configurable minimum % paid).
+
+## 2. Payment schedule and demands
+
+```mermaid
+flowchart LR
+  BC[Booking confirmed] --> GEN[Schedule rows from plan]
+  CM[Construction milestone completed] --> DUE[Linked rows become DUE]
+  T[Date-based rows reach due date] --> DUE
+  DUE --> DN[Demand / invoice issued] --> PAY[Payment recorded] --> ALLOC[Allocated] --> RC[Receipt] --> GL[Journal posted] --> OB[Outstanding updated]
+```
+
+Schedule row states: `PENDING → DEMANDED → PARTIALLY_PAID → PAID` (or `WAIVED` with approval).
+Overdue = DEMANDED/PARTIALLY_PAID past `due_date`. Interest on delay is a configurable rule,
+off by default and pending legal/finance review.
+
+## 3. Finance
+
+### 3.1 Invoice
+`DRAFT → ISSUED → PARTIALLY_PAID → PAID`, `ISSUED → CANCELLED` (only if no allocations; else a
+credit note). Issuing assigns the gapless number and posts **Dr Customer receivable / Cr Revenue
+(or Customer advance, per accounting policy) + tax liabilities**.
+
+> Revenue recognition for under-construction real estate (Ind AS 115, percentage-of-completion vs
+> completed-contract) is an **accounting policy decision for the customer's CA**. Buildora defaults to
+> recording customer receipts against **customer advances** and provides a configurable posting
+> map. No compliance claim is made.
+
+### 3.2 Payment
+`RECORDED → CLEARED → (BOUNCED | REVERSED)`. Cheques start RECORDED and clear on the bank date;
+UPI/NEFT can be recorded as CLEARED directly. Algorithm: `DATABASE_SCHEMA.md` §9.
+- BOUNCED: allocations reversed, schedule rows reopened, a bounce charge is optional, and the
+  customer is notified.
+- REVERSED: requires `finance.payment.reverse`, a reason and (by default) a second person's approval.
+  It creates a reversing journal entry.
+
+### 3.3 Journal entry
+`DRAFT → POSTED → REVERSED`. POSTED is immutable (DB trigger). REVERSED = a new mirror entry links
+to the original.
+
+### 3.4 Expense
+`DRAFT → SUBMITTED → APPROVED → PAID` (or `REJECTED`). Approval rules by amount/category/project.
+Approval posts Dr Expense / Cr Payable; payment posts Dr Payable / Cr Bank.
+
+## 4. Procurement → inventory → payables
+
+```mermaid
+flowchart LR
+  MR[Material / purchase request] --> AP1{Manager approval}
+  AP1 -- rejected --> X[Closed]
+  AP1 -- approved --> Q[Vendor quotations] --> CMP[Comparison + selection] --> PO[Purchase order]
+  PO --> AP2{PO approval by amount}
+  AP2 --> SENT[PO issued to vendor] --> GRN[Goods receipt note]
+  GRN --> STK[Stock RECEIPT transactions] --> BILL[Vendor bill matched to PO + GRN] --> VP[Vendor payment]
+```
+
+- PR: `DRAFT → SUBMITTED → APPROVED | REJECTED → CONVERTED`.
+- PO: `DRAFT → PENDING_APPROVAL → APPROVED → ISSUED → PARTIALLY_RECEIVED → RECEIVED → CLOSED | CANCELLED`
+  (cancel only with nothing received).
+- GRN: records accepted vs rejected quantity per line; received quantity ≤ ordered quantity +
+  tolerance %. Posting a GRN writes stock transactions and updates balances **in the same transaction**.
+- **Three-way match** (PO ↔ GRN ↔ vendor bill) on quantity and rate; mismatches need approval.
+- Vendor payment allocation mirrors customer payment allocation (idempotent, locked, audited).
+
+## 5. Inventory
+
+- Stock movements: RECEIPT (GRN), ISSUE (material request to site/activity), TRANSFER (out + in
+  as one transaction, or with an in-transit state), ADJUSTMENT (needs approval), RETURN.
+- Every movement = `stock_transactions` row(s) + `stock_balances` update under `FOR UPDATE` lock.
+  Balance can never go negative unless the org setting allows it.
+- Valuation: weighted average cost (initial). FIFO later if needed.
+- Material consumption is recorded against project/activity for cost reports.
+
+## 6. Construction
+
+```mermaid
+flowchart LR
+  P[Project] --> MS[Milestones] --> ACT[Activities] --> WO[Work orders to contractors]
+  ACT --> MAT[Material allocation / requests]
+  WO --> DSR[Daily site reports: labour, materials, progress, photos, issues]
+  DSR --> PRG[Progress % per activity] --> QI[Quality inspection] --> DONE[Milestone complete]
+  DONE --> DEM[Linked payment schedule rows become due]
+```
+
+- Milestone: `PLANNED → IN_PROGRESS → INSPECTION → COMPLETED` (inspection failure sends it back to IN_PROGRESS).
+- Completion requires `construction.progress.update` + a passed inspection (configurable). Completing a
+  milestone linked to payment plans **creates a demand batch for review**. It does not
+  auto-send demands to customers; a user releases the batch.
+- DSR: `DRAFT → SUBMITTED → APPROVED`. Approved DSRs are immutable; corrections are new entries.
+
+## 7. Approvals engine (shared)
+
+- `approval_rules`: per org, `entity_type` (booking discount, expense, PO, stock adjustment,
+  payment reversal, refund), conditions (amount ≥ X, project, category), and ordered approver
+  steps (role or specific member). Optional "approver ≠ requester".
+- `approval_requests` with `PENDING → APPROVED | REJECTED | CANCELLED`; the entity waits in its own
+  PENDING state until then.
+- Each step's action is recorded in `approval_actions` (who, when, comment).
+- Approver lists are re-validated at action time (membership still active, permission still held).
+
+## 8. Organization onboarding
+
+Register → verify email → create organization (slug, legal details, currency/time zone/fiscal year)
+→ system roles + default chart of accounts + document sequences + default lead sources/property
+types seeded **in one transaction** → creator becomes Owner → invite members (email token, roles,
+optional project scopes) → invitees accept (existing user: just join; new user: set password).

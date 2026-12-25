@@ -1,0 +1,30 @@
+{
+  "name": "buildora",
+  "private": true,
+  "description": "Buildora — multi-tenant Real Estate ERP SaaS",
+  "packageManager": "yarn@4.9.2",
+  "engines": {
+    "node": ">=24.8.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "yarn workspace @buildora/shared build && yarn workspaces foreach -Apiv --include '@buildora/backend' --include '@buildora/frontend' --include '@buildora/shared' run dev",
+    "build": "yarn workspaces foreach -Atv run build",
+    "lint": "yarn workspaces foreach -Apv run lint",
+    "typecheck": "yarn workspace @buildora/shared build && yarn workspaces foreach -Apv run typecheck",
+    "test": "yarn workspace @buildora/shared build && yarn workspaces foreach -Av run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "scarfSettings": {
+    "enabled": false
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3"
+  }
+}

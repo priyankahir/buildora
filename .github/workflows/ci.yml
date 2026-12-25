@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres # ephemeral CI container, not a real secret
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+
+    env:
+      # Ephemeral CI-only role passwords (the database is destroyed after the job).
+      CI_OWNER_PW: ci_owner_pw
+      CI_APP_PW: ci_app_pw
+      CI_SYSTEM_PW: ci_system_pw
+      REQUIRE_DB_TESTS: 'true'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Enable Corepack (Yarn 4)
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Create database roles and databases
+        env:
+          PGPASSWORD: postgres
+        run: >-
+          psql -h localhost -U postgres -d postgres -X -q
+          -v owner_password=$CI_OWNER_PW -v app_password=$CI_APP_PW -v system_password=$CI_SYSTEM_PW
+          -f docker/postgres/init/01-roles-and-databases.sql
+
+      - name: Write test environment
+        run: |
+          cat > backend/.env.test <<EOF
+          NODE_ENV=test
+          LOG_LEVEL=silent
+          DATABASE_URL=postgresql://buildora_app:${CI_APP_PW}@localhost:5432/buildora_test
+          MIGRATION_DATABASE_URL=postgresql://buildora_owner:${CI_OWNER_PW}@localhost:5432/buildora_test
+          SYSTEM_DATABASE_URL=postgresql://buildora_system:${CI_SYSTEM_PW}@localhost:5432/buildora_test
+          EOF
+
+      - name: Format check
+        run: yarn format:check
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Typecheck
+        run: yarn typecheck
+
+      - name: Test
+        run: yarn test
+
+      - name: Build
+        run: yarn build

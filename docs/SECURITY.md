@@ -1,0 +1,148 @@
+# Security Architecture
+
+Status: **Proposed (Phase 0).** Based on OWASP ASVS 4/5 (Level 2 target) and the OWASP API
+Security Top 10. Tenant isolation is covered in depth in `TENANT_ISOLATION.md`.
+
+---
+
+## 1. Assets and trust boundaries
+
+| Asset | Why it matters |
+| --- | --- |
+| Tenant business data (customers, KYC, bookings, prices) | Commercially sensitive; personal data under India's DPDP Act 2023 |
+| Financial records | Integrity and legal retention |
+| Credentials, sessions, refresh tokens | Account takeover |
+| Documents in S3 | Agreements, ID proofs |
+| Platform admin access | Highest privilege |
+
+Trust boundaries: browser ↔ proxy (untrusted input) · Next.js server ↔ API (internal, still
+authenticated with the user's cookies) · API ↔ Postgres/Redis/S3 (private network, least-privilege
+credentials) · workers ↔ queue (payloads re-validated).
+
+## 2. Authentication
+
+| Control | Design |
+| --- | --- |
+| Password hashing | Argon2id (memory 19 MiB, t=2, p=1 minimum, per OWASP), tuned to ~100–250 ms on prod hardware; params stored in the hash string so they can be upgraded on login |
+| Password policy | Minimum 10 characters, max 128; check against a breached-password list (k-anonymity HIBP range API or a local top-100k list) [decision in Phase 4]; no composition rules |
+| Email verification | Required before creating an organization or accepting sensitive roles |
+| Login throttling | Per account: progressive delay, lock 15 min after 10 failures. Per IP: 20 attempts / 15 min (Redis). Uniform error "Invalid email or password" |
+| Account enumeration | Same response and similar timing for registration, login and password-reset flows whether or not the email exists |
+| Access token | JWT (HS256 with 256-bit secret from Secrets Manager, or EdDSA), 10-minute lifetime; claims `sub, sid, iat, exp, jti`; cookie `__Host-bld_at; HttpOnly; Secure; SameSite=Lax; Path=/` |
+| Refresh token | 256-bit random opaque value; stored as SHA-256 hash; cookie `__Host-bld_rt` (a `__Host-` cookie must use `Path=/`, so the server accepts it only on `/api/v1/auth/refresh`); 14-day sliding, 30-day absolute session cap |
+| Rotation & reuse detection | Each refresh issues a new token and marks the old one `used_at`. Re-presenting a used token → revoke the **entire family and session**, log `REFRESH_TOKEN_REUSE` security event, notify the user by email |
+| Session revocation | Logout, "log out other devices", admin revoke, password change (revokes all other sessions). Revoked `sid` cached in Redis until max access-token expiry, so revocation takes effect within seconds |
+| Password reset | Single-use hashed token, 30 min expiry, invalidates all sessions on success |
+| MFA | TOTP (RFC 6238) optional per user; org setting to **require** MFA for roles with sensitive permissions (finance post, member manage) |
+| Storage | No tokens in localStorage/sessionStorage. Frontend never reads auth tokens |
+
+## 3. Authorization
+
+Six checks per sensitive request (brief §6.2), each in a defined place:
+
+| # | Check | Where |
+| --- | --- | --- |
+| 1 | Authenticated | `authenticate` middleware |
+| 2 | Active member of the org | `resolveOrganization` middleware |
+| 3 | Has permission | `requirePermission(key)` on the route |
+| 4 | Has access to this project | `requireProjectAccess` / service checks `ctx.projectScopes` |
+| 5 | Resource belongs to the org | Scoped repository query + RLS + composite FKs → 404 |
+| 6 | Action allowed in current state | Service state machine (e.g. cannot cancel a REGISTERED booking without the `booking.cancel_registered` permission and approval) |
+
+Other rules:
+- Deny by default: a route without a declared permission fails a startup check (route
+  registry audit), unless explicitly marked `public` or `authenticatedOnly`.
+- **Privilege escalation guards**: a member cannot grant a permission they do not hold; cannot
+  edit their own roles; only Organization Owners can grant Owner; the last Owner cannot be removed.
+- **Mass assignment**: Yup schemas define allowed fields; `stripUnknown`; server-owned
+  fields (`organizationId`, `status`, `createdBy`, `version`, amounts derived from pricing) are
+  never taken from the body.
+- Field-level sensitivity: customer KYC numbers are returned masked unless the user holds
+  `customer.kyc.view`; viewing unmasked data creates an audit record.
+
+## 4. API security
+
+| Control | Design |
+| --- | --- |
+| Validation | Yup on params, query and body; strict types; max lengths on all strings; enums whitelisted |
+| SQL injection | Prisma parameterised queries; `$queryRaw` only with tagged templates; `$queryRawUnsafe` banned by lint rule |
+| Headers | helmet: HSTS (preload after go-live), `X-Content-Type-Options`, `Referrer-Policy`, frame-ancestors none; strict CSP on the Next.js app (nonces) |
+| CORS | Production: none needed (same origin). Dev: explicit allow-list, credentials true |
+| CSRF | SameSite=Lax cookies **plus** double-submit token (`bld_csrf` cookie ↔ `X-CSRF-Token` header) **plus** Origin check on POST/PUT/PATCH/DELETE |
+| Rate limits | Global per IP; per-user per-route-group; stricter on auth, invitation, export and file-upload routes; Redis-backed |
+| Body limits | JSON 1 MB; file uploads never go through the API (direct to S3) |
+| Errors | Central handler; production responses carry `code`, `message`, `requestId`, never stack traces or SQL |
+| Logging | pino with redaction paths (`password`, `token`, `authorization`, `cookie`, `*.pan`, `*.aadhaar`, `secret*`) |
+| Idempotency | `Idempotency-Key` header required on payment creation and recommended on other financial POSTs |
+| Pagination caps | `pageSize ≤ 100` everywhere; exports run as background jobs with row caps |
+| Dependency security | `yarn npm audit` in CI, Dependabot/Renovate, lockfile committed |
+| Secrets | `.env` only locally (gitignored); AWS Secrets Manager in prod; env validated at boot |
+
+## 5. Data protection
+
+- TLS everywhere (ALB → targets over TLS inside the VPC where practical).
+- RDS encryption at rest (KMS); S3 SSE-KMS; Redis in-transit encryption + AUTH.
+- Application-level encryption (AES-256-GCM, KMS-managed key) for MFA secrets and full KYC numbers;
+  masked copies (`XXXX-XXXX-1234`) stored for display.
+- DPDP Act considerations: purpose limitation, consent record for customer data capture, data
+  principal requests (access/correction/erasure), breach notification procedure.
+  **Requires legal review before launch; Buildora makes no compliance claim until then.**
+
+## 6. File security
+
+| Step | Control |
+| --- | --- |
+| Request upload | `POST /documents/upload-url` with name, size, declared type, target entity. Server checks permission + entity ownership; extension and MIME are on the allow-list (pdf, jpg, png, webp, docx, xlsx, dwg [decide]); max size per type (e.g. 25 MB) |
+| Upload | Presigned **POST** with `content-length-range`, fixed `Content-Type`, key `org/{orgId}/…/{uuid}` (no user-supplied path); 5-min expiry |
+| Quarantine | `documents.scan_status = PENDING`; object tagged `scan=pending`; bucket policy denies GET on non-clean tags |
+| Verify | Worker reads magic bytes (signature must match the declared type), malware scan (GuardDuty Malware Protection / ClamAV), image re-encode for thumbnails |
+| Release | `CLEAN` → downloadable; `INFECTED` → object deleted, security event, uploader notified |
+| Download | `GET /documents/:id/download-url` → permission + RLS lookup → 5-min presigned GET with `Content-Disposition: attachment` |
+| Bucket | Block Public Access on, no public ACLs, TLS-only bucket policy, versioning on, lifecycle rules |
+| Delete | Soft delete in DB; S3 object deleted by retention job; financial/legal documents follow retention rules |
+
+## 7. Financial security
+
+- Separate permissions for record vs approve vs post vs reverse (segregation of duties). The
+  org can require that the approver ≠ the creator.
+- All money movements are transactional, idempotent, audited and never deleted.
+- Amounts derived server-side (price components, tax) — the client never sends a total that is trusted.
+- Payment gateway callbacks (Phase 9): HMAC signature verification, idempotent processing by
+  gateway event id, amount and order re-verification against the DB, replay window check.
+- Approval thresholds configurable (e.g. discounts > 2% or refunds need Finance Manager approval).
+
+## 8. Audit and security events
+
+- `audit_logs`: `organization_id, actor_member_id, actor_type (MEMBER, SYSTEM, PLATFORM_SUPPORT),
+  action, entity_type, entity_id, before JSONB, after JSONB (sensitive fields redacted), ip,
+  user_agent, request_id, created_at`. Written in the **same transaction** as the change.
+  Append-only: app role has INSERT/SELECT only; an UPDATE/DELETE trigger raises an error.
+- `security_events`: logins, failures, lockouts, token reuse, cross-tenant attempts, permission
+  denials on sensitive routes, MFA changes, exports. Feeds alerting in Phase 10.
+
+## 9. WebSockets (if added later)
+
+Authenticate on handshake using the same session cookie; verify membership before joining
+`org:{orgId}:*` rooms; authorize each subscription; never broadcast across orgs; revalidate on
+`authz_version` change.
+
+## 10. Threat model (STRIDE summary)
+
+| Threat | Example attack | Controls | Test IDs |
+| --- | --- | --- | --- |
+| SQL injection | `?sort=name;DROP…` | Prisma params; sort/filter fields whitelisted in Yup | SEC-INJ-* |
+| XSS | Lead name `<script>` rendered in table | React escaping; no `dangerouslySetInnerHTML` without sanitiser; strict CSP; HttpOnly cookies limit token theft | SEC-XSS-* |
+| CSRF | Malicious site posts to `/payments` | SameSite=Lax + CSRF token + Origin check | SEC-CSRF-* |
+| IDOR | `GET /bookings/{otherOrgId}` | Scoped query + RLS → 404 | SEC-IDOR-* |
+| Cross-tenant leakage | Forged `X-Organization-Id`, FK injection, cache key collision, job mix-up | Membership check, composite FKs, org-keyed cache, per-org jobs | SEC-TEN-* |
+| Broken access control | Sales exec calls `/journal-entries/post` | `requirePermission`, route registry audit | SEC-AC-* |
+| Privilege escalation | Admin grants self Owner; editing own roles | Escalation guards | SEC-PE-* |
+| Brute force / credential stuffing | 10k logins per minute | Throttling, lockout, breached-password check, MFA | SEC-AUTH-* |
+| Session theft | Stolen cookie reused | Short access TTL, HttpOnly/Secure, session revocation, new-device email | SEC-SES-* |
+| Refresh replay | Old refresh token reused | Rotation + family revocation | SEC-SES-* |
+| File upload attack | Polyglot PDF, EXE renamed `.jpg`, oversized file | Allow-list, signature check, scan, quarantine, presigned size limits | SEC-FILE-* |
+| Payment manipulation | Negative amount, over-allocation, replayed request, client-sent total | Yup `> 0`, locked allocation checks, idempotency key, server-side pricing | SEC-FIN-* |
+| API abuse / scraping | Enumerate customers via pagination | Rate limits, page caps, export permission + audit | SEC-ABUSE-* |
+| Unauthorized export | Sales exec exports all leads | `*.export` permissions, async export audited, links bound to user | SEC-EXP-* |
+| Repudiation | "I never cancelled that booking" | Audit log in same transaction, immutable | SEC-AUD-* |
+| Information disclosure | Stack trace in 500 response | Production error handler | SEC-ERR-* |

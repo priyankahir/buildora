@@ -1,0 +1,9 @@
+node_modules
+.yarn
+dist
+.next
+coverage
+backend/src/generated
+yarn.lock
+*.md
+next-env.d.ts

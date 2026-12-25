@@ -1,0 +1,88 @@
+openapi: 3.1.0
+info:
+  title: Buildora API
+  version: 0.1.0
+  description: |
+    Multi-tenant Real Estate ERP API. Conventions: docs/API_DOCUMENTATION.md.
+    All tenant endpoints (from Phase 2) require the `X-Organization-Id` header, which the
+    server verifies against the caller's active memberships.
+servers:
+  - url: /api/v1
+tags:
+  - name: Health
+    description: Liveness and readiness probes
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      description: Returns 200 while the process is running. Performs no dependency checks.
+      responses:
+        '200':
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status]
+                    properties:
+                      status: { type: string, enum: [ok] }
+  /health/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      description: Returns 200 when the database is reachable, otherwise 503.
+      responses:
+        '200':
+          description: Ready to serve traffic
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status, checks]
+                    properties:
+                      status: { type: string, enum: [ok] }
+                      checks:
+                        type: object
+                        properties:
+                          database: { type: string, enum: [ok] }
+        '503':
+          $ref: '#/components/responses/Error'
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              examples: [VALIDATION_FAILED, NOT_FOUND, SERVICE_UNAVAILABLE]
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+            requestId: { type: string }
+  responses:
+    Error:
+      description: Error envelope (see docs/API_DOCUMENTATION.md §3)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'

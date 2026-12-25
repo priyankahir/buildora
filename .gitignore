@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+.pnp.*
+
+# builds
+dist/
+.next/
+out/
+*.tsbuildinfo
+coverage/
+
+# generated
+backend/src/generated/
+
+# environment — never commit secrets
+.env
+.env.*
+!.env.example
+
+# logs / OS / editors
+*.log
+npm-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# local tooling
+.claude/settings.local.json

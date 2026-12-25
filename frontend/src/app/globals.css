@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+
+/*
+ * Buildora brand tokens (docs/DESIGN_SYSTEM.md §2).
+ * Phase 3 maps these onto the shadcn/ui token set; components must use these
+ * tokens, never raw hex values.
+ */
+@theme {
+  --color-primary: #117c59;
+  --color-primary-soft: #e8f5ee;
+  --color-forest: #183b2f;
+  --color-surface: #ffffff;
+  --color-workspace: #f7faf8;
+  --color-line: #dde8e1;
+  --color-ink: #183b2f;
+  --color-ink-muted: #718096;
+  --color-success: #16a36a;
+  --color-warning: #d99a36;
+  --color-danger: #dc5757;
+  --color-info: #4285d4;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background-color: var(--color-workspace);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

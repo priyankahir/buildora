@@ -1,0 +1,31 @@
+# Development Roadmap
+
+Status: **Phase 0 approved (2026-12-25). Phase 1 complete. Phase 2 awaiting go-ahead.**
+
+Phase 1 notes: Docker is not installed on the development machine, so local development uses
+the native PostgreSQL 16 service, and Docker Compose is provided for when Docker is available.
+Redis, MinIO, Mailpit and ClamAV are in the compose file but not yet used; Redis becomes
+required in Phase 2 (permission cache) and must be installed by then (Docker or Memurai). Phases follow the brief's order. No phase starts
+before the previous phase's exit criteria pass and the product owner approves.
+
+| Phase | Scope | Exit criteria |
+| --- | --- | --- |
+| **0 — Discovery & architecture** | Reference search, architecture, DB, tenancy, security, RBAC, workflows, docs | Docs reviewed; decisions D-1…D-12 approved or changed |
+| **1 — Foundation** | Git init, Yarn 4 workspaces (`frontend`, `backend`, `packages/shared`), Next.js + Express (TS strict), ESLint/Prettier, env validation, Docker Compose (Postgres 16, Redis, MinIO for local S3, Mailpit for email, ClamAV), Prisma init, DB roles init script, pino logging, error handler, health checks, OpenAPI skeleton, Vitest + Testcontainers harness, CI workflow | `yarn dev` runs both apps; health checks green; lint/typecheck/test pass in CI |
+| **2 — Database & multi-tenancy** | Identity + org + membership + roles/permissions schema, `withTenant`, RLS policies + migration helper, composite FKs, authz resolution + cache, org switching API, catalogue CI checks, **Phase 2 spike: Prisma composite FK ergonomics + RLS transaction overhead benchmark** | All SEC-TEN tests pass; benchmark acceptable (< 5 ms p95 overhead) |
+| **3 — Design system** | Tokens, typography, shell, sidebar, header, switchers, DataTable, forms, dialogs, drawers, states, `Can` | Storybook-style showcase page; component tests; accessibility checks |
+| **4 — Auth & onboarding** | Register, verify email, login/logout, refresh rotation + reuse detection, password reset, sessions UI, create org (seeding), invitations, member management, MFA (optional), subscription schema | SEC-AUTH/SES tests pass; E2E signup → org → invite |
+| **5 — RBAC & security** | Role editor, permission assignment, project scopes, escalation guards, route registry audit, audit log UI, security events, rate limits tuned | RBAC matrix tests (AC-01) + PE/IDOR tests pass |
+| **6 — Core ERP (MVP)** | Dashboard, projects, property hierarchy & pricing, customers & KYC, CRM, payment plans, bookings (hold/confirm/cancel/transfer), invoices/demands, payments (+ proof photo attachments), allocations, **PDF receipts, demand letters, allotment letters**, GL foundation (accounts, journals, posting), "Load sample project", plan-limit enforcement | Booking concurrency + payment integrity suites pass; MVP E2E path; **MVP release candidate** |
+| **7 — Operations** | Vendors, contractors, inventory, procurement (PR → PO → GRN), construction (milestones, WOs, DSR, inspections), expenses, approvals engine UI, payables | Stock/PO workflow tests; three-way match tests |
+| **8 — Advanced** | HR, legal & compliance, documents UI + versioning, customer portal, reports & analytics, Excel import | Report correctness tests; portal isolation tests |
+| **9 — Automation** | Notifications (in-app + email), BullMQ schedules (reminders, overdue, hold expiry fan-out), **Razorpay subscriptions + webhooks**, trial/grace/read-only enforcement, Tally export, optional builder-owned Razorpay payment links, AI groundwork | Job isolation tests; Razorpay webhook signature + idempotency tests |
+| **10 — Production readiness** | Security review + pentest, performance testing, DB tuning, monitoring/alerting, backups + restore drill, CI/CD to AWS, prod verification | Go-live checklist signed off |
+
+**MVP cut line:** Phases 1–6. Phases 7+ can be sequenced by customer demand.
+
+## Task report format (after each task)
+
+1. What was implemented · 2. Why · 3. Files created · 4. Files modified · 5. Database changes ·
+6. APIs added/changed · 7. Security considerations · 8. Tests executed · 9. Test results ·
+10. Known limitations · 11. Next recommended task.

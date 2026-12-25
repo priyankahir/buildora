@@ -1,0 +1,15 @@
+// Buildora database schema.
+// Design: docs/DATABASE_SCHEMA.md · Tenant isolation: docs/TENANT_ISOLATION.md
+// Migration rules: docs/DATABASE_MIGRATION_POLICY.md
+//
+// Phase 1: no models yet. Identity, organizations, memberships and RBAC tables
+// arrive in Phase 2 together with Row-Level Security policies.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
