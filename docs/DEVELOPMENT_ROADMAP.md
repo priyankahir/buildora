@@ -1,6 +1,11 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1 and 2 complete. Phase 3 awaiting go-ahead.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–3 complete. Phase 4 awaiting go-ahead.**
+
+Phase 3 results: design tokens, app shell (sidebar, header, organization and project switchers,
+Ctrl+K search, quick create, notifications, user menu), DataTable, forms, dialogs, drawer,
+empty/loading/error states. 30 frontend tests including axe accessibility checks. Preview pages
+`/design-system` and `/preview/workspace` (development only).
 
 Phase 2 results: all applicable SEC-TEN tests pass (TEN-01 to TEN-10, TEN-14 to TEN-16, plus
 suspension and cache-invalidation tests). Spike: Prisma accepts composite foreign keys that

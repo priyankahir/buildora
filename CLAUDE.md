@@ -5,8 +5,18 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 
 ## Current phase
 
-Phase 0 approved (2026-12-25). **Phases 1 and 2 complete. Phase 3 (design system) needs the
+Phase 0 approved (2026-12-25). **Phases 1–3 complete. Phase 4 (auth & onboarding) needs the
 product owner's go-ahead.** See `docs/DEVELOPMENT_ROADMAP.md`.
+
+Frontend patterns (Phase 3):
+- Build screens from `components/shared` + `components/layout`; never raw hex colours, use tokens.
+  Text in status colours uses `text-*-text` variants (AA contrast).
+- Tables: `dataTableColumns<T>()` columns at module scope; server-side sorting and cursor pagination.
+- Forms: `useYupForm(sharedSchema)` + `TextField`/`SelectField`/`TextareaField` + `FormDialog`.
+- TanStack Table is **v9** (`useTable`, `tableFeatures`, `table.FlexRender`); read
+  `node_modules/@tanstack/react-table/skills/` before using unfamiliar APIs.
+- shadcn `CommandDialog` needs an explicit `<Command>` child in this version.
+- React Compiler lint rules are on: no setState in effects, no ref reads during render.
 
 Patterns established in Phase 2 (follow them):
 - Tenant data only via `withTenant(prisma, scope, tx => …)`; repositories take `TenantTx`.

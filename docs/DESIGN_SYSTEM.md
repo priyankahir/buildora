@@ -1,6 +1,32 @@
 # Design System
 
-Status: **Proposed (Phase 0).** Implemented in Phase 3 with Tailwind CSS tokens + shadcn/ui.
+Status: **Implemented (Phase 3, 2026-12-25)** with Tailwind CSS v4 tokens + shadcn/ui
+(Radix base, "Nova" preset, re-themed to the Buildora palette).
+
+Where things live:
+- Tokens: `frontend/src/app/globals.css` (Buildora colours mapped onto shadcn variable names).
+- Generated primitives: `frontend/src/components/ui/*` (shadcn source, owned by us; regenerate with
+  `yarn dlx shadcn@4.24.1 add <name>` in `frontend/`).
+- Buildora components: `frontend/src/components/shared/*` (DataTable, forms, states, badges…) and
+  `frontend/src/components/layout/*` (shell, sidebar, header, switchers, search).
+- Living reference (development only): http://localhost:3000/design-system and
+  http://localhost:3000/preview/workspace (shell + inventory screen on sample data, with a
+  "preview as" role switcher).
+
+Implementation decisions:
+- **Contrast:** brand `#718096` secondary text is 4.0:1 on white, below WCAG AA for small text.
+  `--muted-foreground` is `#5F6B7A` instead. Status colours are used for fills and icons; text uses
+  darker `*-text` variants (`text-success-text`, `text-warning-text`…) that meet AA.
+- **Dark mode:** a token set exists under `.dark`, but the toggle is deferred. Toasts are fixed to light.
+- **Data tables:** TanStack Table v9, `manualSorting` (the server sorts), cursor-based Previous/Next
+  pagination matching the API, density toggle (persisted per browser).
+- **Forms:** React Hook Form `<Controller>` + `useYupForm(schema)` with the **same Yup schemas the
+  API uses** (`@buildora/shared`); `applyServerFieldErrors` puts 422/409 field errors on the right field.
+- **Permissions in the UI** (`<Can>`, `useCan`, sidebar filtering) are cosmetic; the API enforces.
+- **Framer Motion** is not installed yet: dialogs and drawers animate through `tw-animate-css`.
+  Add it only when a specific interaction needs it.
+- Accessibility is checked automatically with axe-core in component tests (contrast excluded; jsdom
+  cannot measure it).
 
 ## 1. Brand
 

@@ -11,8 +11,11 @@ organization in its own isolated workspace.
 
 - Phase 0 (architecture): approved 2026-12-25.
 - Phase 1 (foundation): complete.
-- **Phase 2 (database & multi-tenancy): complete.** Organizations, memberships, roles and
+- Phase 2 (database & multi-tenancy): complete. Organizations, memberships, roles and
   permissions with PostgreSQL Row-Level Security, proven by automated isolation tests.
+- **Phase 3 (design system): complete.** Brand tokens, app shell and reusable components.
+  Preview (development only): http://localhost:3000/design-system and
+  http://localhost:3000/preview/workspace
 
 ## Getting started (Windows)
 

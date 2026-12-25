@@ -1,32 +1,191 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
 
 /*
- * Buildora brand tokens (docs/DESIGN_SYSTEM.md §2).
- * Phase 3 maps these onto the shadcn/ui token set; components must use these
- * tokens, never raw hex values.
+ * Buildora design tokens (docs/DESIGN_SYSTEM.md §2), mapped onto the shadcn/ui
+ * variable names so every generated component is on-brand automatically.
+ *
+ * Rule: components use these tokens (bg-primary, text-muted-foreground,
+ * text-success-text…), never raw hex values.
+ *
+ * Accessibility: brand status colours are used for FILLS and ICONS. Text uses the
+ * darker *-text variants, which meet WCAG AA (≥ 4.5:1) on white.
  */
-@theme {
-  --color-primary: #117c59;
-  --color-primary-soft: #e8f5ee;
-  --color-forest: #183b2f;
-  --color-surface: #ffffff;
-  --color-workspace: #f7faf8;
-  --color-line: #dde8e1;
-  --color-ink: #183b2f;
-  --color-ink-muted: #718096;
-  --color-success: #16a36a;
-  --color-warning: #d99a36;
-  --color-danger: #dc5757;
-  --color-info: #4285d4;
+:root {
+  --radius: 0.5rem; /* 8px cards & dialogs; inputs/buttons use radius-md ≈ 6px */
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --background: #f7faf8; /* workspace */
+  --foreground: #183b2f; /* primary text (deep forest) */
+  --card: #ffffff;
+  --card-foreground: #183b2f;
+  --popover: #ffffff;
+  --popover-foreground: #183b2f;
+
+  --primary: #117c59;
+  --primary-foreground: #ffffff;
+  --secondary: #e8f5ee;
+  --secondary-foreground: #183b2f;
+  --muted: #eef4f0;
+  /* #718096 (brand secondary text) is 4.0:1 on white, below AA for small text. */
+  --muted-foreground: #5f6b7a;
+  --accent: #e8f5ee;
+  --accent-foreground: #183b2f;
+  --destructive: #c53d3d;
+
+  --border: #dde8e1;
+  --input: #cbdad1;
+  --ring: #117c59;
+
+  /* Status palette: brand fill + AA-safe text variant + soft background */
+  --success: #16a36a;
+  --success-text: #0f7a4e;
+  --success-soft: #e7f6ee;
+  --warning: #d99a36;
+  --warning-text: #8a5a12;
+  --warning-soft: #fbf3e4;
+  --danger: #dc5757;
+  --danger-text: #b93a3a;
+  --danger-soft: #fcecec;
+  --info: #4285d4;
+  --info-text: #2f6db5;
+  --info-soft: #ebf2fb;
+  --neutral-soft: #eef1f4;
+  --neutral-text: #4a5563;
+
+  --chart-1: #117c59;
+  --chart-2: #4285d4;
+  --chart-3: #d99a36;
+  --chart-4: #16a36a;
+  --chart-5: #183b2f;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #183b2f;
+  --sidebar-primary: #117c59;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8f5ee;
+  --sidebar-accent-foreground: #0f5e44;
+  --sidebar-border: #dde8e1;
+  --sidebar-ring: #117c59;
 }
 
-body {
-  background-color: var(--color-workspace);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-  font-size: 14px;
+/* Dark theme (planned in the design system; tokens ready, toggle arrives later). */
+.dark {
+  --background: #0f1a16;
+  --foreground: #e6efe9;
+  --card: #15231d;
+  --card-foreground: #e6efe9;
+  --popover: #15231d;
+  --popover-foreground: #e6efe9;
+  --primary: #2fae80;
+  --primary-foreground: #06140f;
+  --secondary: #1d3329;
+  --secondary-foreground: #e6efe9;
+  --muted: #1a2b24;
+  --muted-foreground: #9fb1a8;
+  --accent: #1d3329;
+  --accent-foreground: #e6efe9;
+  --destructive: #ef7a7a;
+  --border: #26392f;
+  --input: #2f4639;
+  --ring: #2fae80;
+  --success-text: #4fd09a;
+  --success-soft: #133326;
+  --warning-text: #f0bf6c;
+  --warning-soft: #33280f;
+  --danger-text: #f19a9a;
+  --danger-soft: #3a1a1a;
+  --info-text: #8fb9ee;
+  --info-soft: #152a44;
+  --neutral-soft: #1f2a33;
+  --neutral-text: #c2ccd6;
+  --sidebar: #12201a;
+  --sidebar-foreground: #e6efe9;
+  --sidebar-primary: #2fae80;
+  --sidebar-primary-foreground: #06140f;
+  --sidebar-accent: #1d3329;
+  --sidebar-accent-foreground: #e6efe9;
+  --sidebar-border: #26392f;
+  --sidebar-ring: #2fae80;
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-text: var(--danger-text);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-text: var(--info-text);
+  --color-info-soft: var(--info-soft);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-text: var(--neutral-text);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    /* 14px base for a dense, data-heavy enterprise UI (docs/DESIGN_SYSTEM.md §3). */
+    font-size: 14px;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  /* Amounts and quantities line up in tables. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

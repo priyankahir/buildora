@@ -1,0 +1,82 @@
+'use client';
+
+import { Check, ChevronsUpDown, Plus } from 'lucide-react';
+import type { MyOrganizationDto } from '@buildora/shared';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { initials } from '@/lib/format';
+
+interface OrganizationSwitcherProps {
+  current: { id: string; name: string };
+  organizations: MyOrganizationDto[];
+  onSelect: (organization: MyOrganizationDto) => void;
+  onCreate?: () => void;
+}
+
+/**
+ * Switch workspace. Choosing an organization only changes WHICH workspace the UI
+ * asks for; the API verifies membership on every request (docs/TENANT_ISOLATION.md §3).
+ */
+export function OrganizationSwitcher({
+  current,
+  organizations,
+  onSelect,
+  onCreate,
+}: OrganizationSwitcherProps) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          className="max-w-56 gap-2 px-2"
+          aria-label={`Organization: ${current.name}. Switch organization`}
+        >
+          <span className="flex size-6 shrink-0 items-center justify-center rounded bg-secondary text-[11px] font-semibold text-primary">
+            {initials(current.name)}
+          </span>
+          <span className="truncate font-medium">{current.name}</span>
+          <ChevronsUpDown aria-hidden className="text-muted-foreground" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        <DropdownMenuLabel className="text-xs text-muted-foreground">
+          Organizations
+        </DropdownMenuLabel>
+        {organizations.map((org) => {
+          const isCurrent = org.id === current.id;
+          return (
+            <DropdownMenuItem
+              key={org.id}
+              onSelect={() => {
+                if (!isCurrent) onSelect(org);
+              }}
+              aria-current={isCurrent ? 'true' : undefined}
+            >
+              <span className="flex size-6 shrink-0 items-center justify-center rounded bg-muted text-[11px] font-semibold">
+                {initials(org.name)}
+              </span>
+              <span className="flex-1 truncate">{org.name}</span>
+              {isCurrent ? <Check aria-hidden className="text-primary" /> : null}
+            </DropdownMenuItem>
+          );
+        })}
+        {onCreate ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onCreate}>
+              <Plus aria-hidden />
+              Create organization
+            </DropdownMenuItem>
+          </>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
