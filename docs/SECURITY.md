@@ -124,6 +124,14 @@ Other rules:
   `org.audit.view` alone cannot read them. The lead duplicate check only counts leads the caller may
   not open (`hiddenLeadCount`), so it cannot be used to look up other salespeople's leads. Emails are
   limited to everyday characters (no `?`, `&`, `=`, `#`) and `mailto:` links are escaped.
+  **Booking controls (Phase 6.3):** double selling is prevented twice — every booking action takes
+  the unit's row lock first, and the partial unique index `bookings_one_live_per_unit` rejects a second
+  live booking whatever the code does. Bookings needing approval follow **four-eyes** (the requester
+  cannot approve), and approving a discount or below-minimum price needs `booking.discount.approve`.
+  The unit's internal minimum price is never revealed in approval reasons or booking responses. Price
+  and schedule are frozen copies; booking history rows, price lines, cancellations and transfers are
+  insert-only for the app role. Holds expired by the system are audited with actor **System**, never
+  as the member whose request noticed them.
 
 ## 4. API security
 

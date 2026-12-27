@@ -51,6 +51,32 @@ export async function writeAudit(
 }
 
 /**
+ * Audit record for something the SYSTEM did (e.g. a hold that ran out), noticed while
+ * serving some member's request. The actor is "System", never that member.
+ */
+export async function writeSystemAudit(
+  tx: TenantTx,
+  organizationId: string,
+  entry: AuditEntry,
+): Promise<void> {
+  await tx.auditLog.create({
+    data: {
+      organizationId,
+      actorType: 'SYSTEM',
+      actorMemberId: null,
+      actorName: 'System',
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId ?? null,
+      entityLabel: entry.entityLabel?.slice(0, 250) ?? null,
+      ...(entry.before ? { before: entry.before } : {}),
+      ...(entry.after ? { after: entry.after } : {}),
+    },
+    select: { id: true },
+  });
+}
+
+/**
  * Keep only the fields whose value changed. Returns null when nothing changed, so
  * callers can skip writing an empty audit record.
  */

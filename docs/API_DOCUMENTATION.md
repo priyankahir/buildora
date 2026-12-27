@@ -202,6 +202,36 @@ the lead's own project. All routes below are under `/organization`.
 All customer responses carry `Cache-Control: no-store`. Validation errors never echo the submitted
 value. `INVALID_STATE` is 422.
 
+### Added in Phase 6.3 (payment plans & bookings)
+
+Booking permissions may be organization-wide or granted for one project. A booking belongs to its
+unit's project, read from the database (never from the request). Members who cannot view bookings
+in that project get 404; those who can but lack the action get 403. Money travels as strings
+(`"4500000.00"`). All routes below are under `/organization`.
+
+| Method & path | Permission | Notes |
+| --- | --- | --- |
+| `GET /payment-plans` | any of `payment_plan.manage` / `booking.view` / `booking.confirm` | `?projectId=` (plans usable there: its own + organization-wide) `&includeInactive=` |
+| `GET /payment-plans/{id}` | same | Includes instalments and `bookingCount` |
+| `POST /payment-plans` | scoped `payment_plan.manage` | `{ name, description?, projectId \| null, isActive, milestones: [{ label, percentage, trigger: ON_BOOKING \| DAYS_AFTER_BOOKING \| ON_STAGE, daysAfter? }] }`. Percentages (up to 4 decimals) must total exactly 100; names unique ignoring case. Organization-wide plans need the permission organization-wide |
+| `PUT /payment-plans/{id}` | scoped `payment_plan.manage` | Same body + `version`. Replaces the instalments; bookings keep their own copy of the schedule. Plans are deactivated, never deleted |
+| `GET /bookings` | scoped `booking.view` | Newest first; `?projectId=&status=A,B&customerId=&unitId=&q=` (booking number, customer name/code, unit number) `&cursor=&pageSize≤100` |
+| `GET /bookings/{id}` | scoped `booking.view` | Price lines, co-applicants, schedule, status history, cancellation. The lead is named only for members who can see CRM leads |
+| `POST /bookings` | scoped `booking.hold` + `customer.view` | Hold: `{ unitId, customerId, leadId?, salesMemberId?, notes? }`. The unit must be AVAILABLE (else 409 `UNIT_NOT_AVAILABLE`); the hold lasts `reservation_hold_minutes` (default 24 h). `leadId` must be a lead converted to this customer. Number `BKG-00001`, gapless |
+| `POST /bookings/{id}/release` | scoped `booking.hold` | `{ reason?, version }`: ON_HOLD → CANCELLED, unit AVAILABLE |
+| `GET /bookings/{id}/quote` | scoped `booking.confirm` | `?paymentPlanId=&discountAmount=`: price lines, GST, agreement value, schedule preview (dates from today) and `approvalReasons`. Writes nothing |
+| `POST /bookings/{id}/confirm` | scoped `booking.confirm` + `customer.view` | `{ paymentPlanId, discountAmount, discountReason?, bookingAmount?, bookingAmountReference?, coApplicants: [{ customerId, relation? }] (≤4), channelPartnerName?, version }`. Freezes the price, copies the schedule. No approval needed → CONFIRMED (unit BOOKED, lead WON); otherwise PENDING_APPROVAL. Expired hold → 409 `HOLD_EXPIRED` |
+| `POST /bookings/{id}/decision` | scoped `booking.approve` (+ `booking.discount.approve` for a discount or a price below the unit's minimum) | `{ decision: APPROVED \| REJECTED, reason?, version }`. Someone other than the requester must decide; rejection needs a reason and frees the unit |
+| `POST /bookings/{id}/agreement` | scoped `booking.confirm` | `{ agreementDate, agreementNumber?, version }`: CONFIRMED → AGREEMENT_SIGNED. Date not in the future |
+| `POST /bookings/{id}/registration` | scoped `booking.confirm` | `{ registrationDate, registrationNumber?, version }`: AGREEMENT_SIGNED → REGISTERED, unit SOLD. Not before the agreement date, not in the future |
+| `POST /bookings/{id}/cancel` | scoped `booking.cancel` (`booking.cancel_registered` for REGISTERED) | `{ reason, deductionAmount, version }`. Records amount paid, deduction (≤ paid) and refund; unit AVAILABLE, unpaid instalments cancelled, lead back to NEGOTIATION. Refund payments arrive in 6.4 |
+| `POST /bookings/{id}/transfer` | scoped `booking.transfer` + `customer.view` | `{ customerId, transferFee, reason?, version }`. The booking closes as TRANSFERRED; returns the successor booking for the new owner (same unit, price and open instalments) |
+
+Error codes added: `UNIT_NOT_AVAILABLE` (409: blocked, not for sale, or already held/booked) and
+`HOLD_EXPIRED` (409: hold again). Two people holding the same unit at once: one wins, the other gets
+`UNIT_NOT_AVAILABLE`. A unit with booking history cannot be deleted; a customer with live bookings
+cannot be archived (`INVALID_STATE`).
+
 ## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |

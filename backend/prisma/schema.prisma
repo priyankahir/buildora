@@ -146,6 +146,13 @@ model OrganizationMember {
   siteVisitsCreated   SiteVisit[]              @relation("SiteVisitCreator")
   customersCreated    Customer[]
   kycVerified         CustomerKyc[]
+  paymentPlansCreated PaymentPlan[]            @relation("PaymentPlanCreator")
+  bookingsSold        Booking[]                @relation("BookingSalesMember")
+  bookingsHeld        Booking[]                @relation("BookingHolder")
+  bookingsDecided     Booking[]                @relation("BookingDecider")
+  bookingEvents       BookingEvent[]           @relation("BookingEventActor")
+  bookingsCancelled   BookingCancellation[]    @relation("BookingCanceller")
+  bookingsTransferred BookingTransfer[]        @relation("BookingTransferrer")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -268,6 +275,8 @@ model Project {
   memberRoles  MemberRole[]
   leads        Lead[]
   siteVisits   SiteVisit[]
+  paymentPlans PaymentPlan[]
+  bookings     Booking[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -390,10 +399,12 @@ model PropertyUnit {
 
   building Building     @relation(fields: [organizationId, projectId, buildingId], references: [organizationId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
   floor    Floor        @relation(fields: [organizationId, buildingId, floorId], references: [organizationId, buildingId, id], onDelete: Restrict, onUpdate: Restrict)
+  bookings Booking[]
   charges  UnitCharge[]
 
   @@unique([organizationId, buildingId, unitNumber])
   @@unique([organizationId, id])
+  @@unique([organizationId, projectId, id])
   @@index([organizationId, projectId, status])
   @@index([organizationId, buildingId, floorId])
   @@map("property_units")
@@ -521,6 +532,7 @@ model Lead {
   activities LeadActivity[]
   followUps  FollowUp[]
   siteVisits SiteVisit[]
+  bookings   Booking[]
 
   @@unique([organizationId, id])
   @@index([organizationId, phoneNormalized])
@@ -660,9 +672,13 @@ model Customer {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  createdBy OrganizationMember @relation(fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  kyc       CustomerKyc?
-  leads     Lead[]
+  createdBy     OrganizationMember @relation(fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  kyc           CustomerKyc?
+  leads         Lead[]
+  bookings      Booking[]
+  coApplicantOf BookingApplicant[] @relation("BookingCoApplicant")
+  transfersOut  BookingTransfer[]  @relation("TransferFromCustomer")
+  transfersIn   BookingTransfer[]  @relation("TransferToCustomer")
 
   @@unique([organizationId, customerCode])
   @@unique([organizationId, id])
@@ -701,6 +717,312 @@ model CustomerKyc {
   @@unique([organizationId, customerId])
   @@unique([organizationId, id])
   @@map("customer_kyc")
+}
+
+// ─── Payment plans & bookings (Phase 6.3) ────────────────────────────────────────
+
+/// When an instalment of a payment plan falls due.
+enum PlanTrigger {
+  /// At confirmation (booking amount, down payment).
+  ON_BOOKING
+  /// A number of days after confirmation (time-linked plans).
+  DAYS_AFTER_BOOKING
+  /// A named stage ("Plinth", "Slab 5") marked due by hand; construction milestones
+  /// will drive these automatically in Phase 7.
+  ON_STAGE
+}
+
+/// Organization template (optionally for one project). Bookings copy the instalments
+/// into their own schedule, so editing a plan never changes existing bookings.
+model PaymentPlan {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  organizationId    String   @map("organization_id") @db.Uuid
+  /// NULL = usable in every project.
+  projectId         String?  @map("project_id") @db.Uuid
+  name              String   @db.VarChar(100)
+  description       String?  @db.VarChar(500)
+  isActive          Boolean  @default(true) @map("is_active")
+  createdByMemberId String   @map("created_by_member_id") @db.Uuid
+  version           Int      @default(1)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project    Project?               @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy  OrganizationMember     @relation("PaymentPlanCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  milestones PaymentPlanMilestone[]
+  bookings   Booking[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, projectId])
+  @@map("payment_plans")
+}
+
+/// Instalments of a plan; percentages total exactly 100 (service + tests).
+model PaymentPlanMilestone {
+  id             String      @id @default(uuid(7)) @db.Uuid
+  organizationId String      @map("organization_id") @db.Uuid
+  planId         String      @map("plan_id") @db.Uuid
+  sortOrder      Int         @map("sort_order") @db.SmallInt
+  label          String      @db.VarChar(100)
+  percentage     Decimal     @db.Decimal(9, 4)
+  trigger        PlanTrigger
+  /// Only for DAYS_AFTER_BOOKING.
+  daysAfter      Int?        @map("days_after")
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  plan PaymentPlan @relation(fields: [organizationId, planId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique([organizationId, planId, sortOrder])
+  @@unique([organizationId, id])
+  @@map("payment_plan_milestones")
+}
+
+/// docs/BUSINESS_WORKFLOWS.md §1.3. Live = ON_HOLD … REGISTERED (one per unit, enforced
+/// by the partial unique index bookings_one_live_per_unit).
+enum BookingStatus {
+  ON_HOLD
+  PENDING_APPROVAL
+  CONFIRMED
+  AGREEMENT_SIGNED
+  REGISTERED
+  CANCELLED
+  TRANSFERRED
+  EXPIRED
+}
+
+model Booking {
+  id                      String        @id @default(uuid(7)) @db.Uuid
+  organizationId          String        @map("organization_id") @db.Uuid
+  projectId               String        @map("project_id") @db.Uuid
+  unitId                  String        @map("unit_id") @db.Uuid
+  /// Primary applicant; co-applicants in booking_applicants.
+  customerId              String        @map("customer_id") @db.Uuid
+  /// BKG-00001, from document_sequences ('booking'), allocated when the unit is held.
+  bookingNumber           String        @map("booking_number") @db.VarChar(30)
+  status                  BookingStatus @default(ON_HOLD)
+  holdExpiresAt           DateTime?     @map("hold_expires_at") @db.Timestamptz(3)
+  /// The lead this sale came from (becomes WON on confirmation).
+  leadId                  String?       @map("lead_id") @db.Uuid
+  salesMemberId           String?       @map("sales_member_id") @db.Uuid
+  /// Broker recorded on the booking (commissions arrive in Phase 7).
+  channelPartnerName      String?       @map("channel_partner_name") @db.VarChar(150)
+  // Price, frozen when confirmation is requested (booking_price_components holds the lines).
+  listPrice               Decimal?      @map("list_price") @db.Decimal(18, 2)
+  discountAmount          Decimal       @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  discountReason          String?       @map("discount_reason") @db.VarChar(300)
+  gstAmount               Decimal?      @map("gst_amount") @db.Decimal(18, 2)
+  /// list − discount + GST.
+  agreementValue          Decimal?      @map("agreement_value") @db.Decimal(18, 2)
+  /// Token amount the customer paid at booking (recorded; payments arrive in 6.4).
+  bookingAmount           Decimal?      @map("booking_amount") @db.Decimal(18, 2)
+  bookingAmountReference  String?       @map("booking_amount_reference") @db.VarChar(100)
+  paymentPlanId           String?       @map("payment_plan_id") @db.Uuid
+  paymentPlanName         String?       @map("payment_plan_name") @db.VarChar(100)
+  heldByMemberId          String        @map("held_by_member_id") @db.Uuid
+  confirmationRequestedAt DateTime?     @map("confirmation_requested_at") @db.Timestamptz(3)
+  confirmedAt             DateTime?     @map("confirmed_at") @db.Timestamptz(3)
+  /// Who approved (or rejected) a booking that needed approval.
+  decidedByMemberId       String?       @map("decided_by_member_id") @db.Uuid
+  decidedAt               DateTime?     @map("decided_at") @db.Timestamptz(3)
+  agreementDate           DateTime?     @map("agreement_date") @db.Date
+  agreementNumber         String?       @map("agreement_number") @db.VarChar(60)
+  registrationDate        DateTime?     @map("registration_date") @db.Date
+  registrationNumber      String?       @map("registration_number") @db.VarChar(60)
+  closedAt                DateTime?     @map("closed_at") @db.Timestamptz(3)
+  /// Successor bookings of a transfer point at the booking they replace.
+  transferredFromId       String?       @map("transferred_from_id") @db.Uuid
+  notes                   String?       @db.VarChar(1000)
+  version                 Int           @default(1)
+  createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project         Project                 @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit            PropertyUnit            @relation(fields: [organizationId, projectId, unitId], references: [organizationId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  customer        Customer                @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lead            Lead?                   @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  salesMember     OrganizationMember?     @relation("BookingSalesMember", fields: [organizationId, salesMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  heldBy          OrganizationMember      @relation("BookingHolder", fields: [organizationId, heldByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy       OrganizationMember?     @relation("BookingDecider", fields: [organizationId, decidedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  paymentPlan     PaymentPlan?            @relation(fields: [organizationId, paymentPlanId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  transferredFrom Booking?                @relation("BookingTransfer", fields: [organizationId, transferredFromId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  successor       Booking?                @relation("BookingTransfer")
+  priceComponents BookingPriceComponent[]
+  applicants      BookingApplicant[]
+  schedule        BookingScheduleItem[]
+  events          BookingEvent[]
+  cancellation    BookingCancellation?
+  transferOut     BookingTransfer?        @relation("TransferFrom")
+  transferIn      BookingTransfer?        @relation("TransferTo")
+
+  @@unique([organizationId, bookingNumber])
+  @@unique([organizationId, id])
+  @@unique([organizationId, transferredFromId])
+  @@index([organizationId, unitId])
+  @@index([organizationId, projectId, status])
+  @@index([organizationId, customerId])
+  @@index([organizationId, leadId])
+  @@index([organizationId, status, holdExpiresAt])
+  @@map("bookings")
+}
+
+enum PriceComponentType {
+  BASE
+  FLOOR_RISE
+  PLC
+  PARKING
+  CLUB_MEMBERSHIP
+  MAINTENANCE_DEPOSIT
+  LEGAL
+  DEVELOPMENT
+  OTHER
+}
+
+/// The booking's frozen price lines (base price + the unit's charges at that moment).
+model BookingPriceComponent {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  bookingId      String             @map("booking_id") @db.Uuid
+  componentType  PriceComponentType @map("component_type")
+  label          String             @db.VarChar(100)
+  amount         Decimal            @db.Decimal(18, 2)
+  /// Discount applied to this line (only the base price is discounted).
+  discountAmount Decimal            @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  gstRate        Decimal            @map("gst_rate") @db.Decimal(5, 2)
+  gstAmount      Decimal            @map("gst_amount") @db.Decimal(18, 2)
+  sortOrder      Int                @map("sort_order") @db.SmallInt
+
+  booking Booking @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, bookingId])
+  @@map("booking_price_components")
+}
+
+/// Co-applicants (the primary applicant is bookings.customer_id).
+model BookingApplicant {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  bookingId      String   @map("booking_id") @db.Uuid
+  customerId     String   @map("customer_id") @db.Uuid
+  position       Int      @db.SmallInt
+  relation       String?  @db.VarChar(60)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking  Booking  @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  customer Customer @relation("BookingCoApplicant", fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, bookingId, customerId])
+  @@unique([organizationId, bookingId, position])
+  @@unique([organizationId, id])
+  @@map("booking_applicants")
+}
+
+enum ScheduleItemStatus {
+  PENDING
+  DEMANDED
+  PARTIALLY_PAID
+  PAID
+  WAIVED
+  CANCELLED
+}
+
+/// The booking's instalments, generated from the payment plan at confirmation.
+model BookingScheduleItem {
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  bookingId      String             @map("booking_id") @db.Uuid
+  sortOrder      Int                @map("sort_order") @db.SmallInt
+  label          String             @db.VarChar(100)
+  percentage     Decimal            @db.Decimal(9, 4)
+  trigger        PlanTrigger
+  daysAfter      Int?               @map("days_after")
+  /// NULL until known (ON_STAGE instalments get a date when the stage is reached).
+  dueDate        DateTime?          @map("due_date") @db.Date
+  /// Share of the price before GST, and its GST.
+  amount         Decimal            @db.Decimal(18, 2)
+  gstAmount      Decimal            @map("gst_amount") @db.Decimal(18, 2)
+  /// Maintained by payments (6.4).
+  paidAmount     Decimal            @default(0) @map("paid_amount") @db.Decimal(18, 2)
+  status         ScheduleItemStatus @default(PENDING)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  booking Booking @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, bookingId, sortOrder])
+  @@unique([organizationId, id])
+  @@index([organizationId, status, dueDate])
+  @@map("booking_schedule_items")
+}
+
+/// Status history of a booking, shown on its page (append-only).
+model BookingEvent {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  bookingId      String         @map("booking_id") @db.Uuid
+  fromStatus     BookingStatus? @map("from_status")
+  toStatus       BookingStatus  @map("to_status")
+  note           String?        @db.VarChar(500)
+  /// NULL = the system (e.g. an expired hold).
+  actorMemberId  String?        @map("actor_member_id") @db.Uuid
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking Booking             @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  actor   OrganizationMember? @relation("BookingEventActor", fields: [organizationId, actorMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, bookingId])
+  @@map("booking_events")
+}
+
+/// Why and on what terms a confirmed booking was cancelled (append-only). Refunds and
+/// their journal entries are created by finance (6.4).
+model BookingCancellation {
+  id                  String        @id @default(uuid(7)) @db.Uuid
+  organizationId      String        @map("organization_id") @db.Uuid
+  bookingId           String        @map("booking_id") @db.Uuid
+  statusBefore        BookingStatus @map("status_before")
+  reason              String        @db.VarChar(500)
+  /// Total received on the booking at cancellation.
+  amountPaid          Decimal       @map("amount_paid") @db.Decimal(18, 2)
+  deductionAmount     Decimal       @map("deduction_amount") @db.Decimal(18, 2)
+  /// amount paid − deduction (never negative).
+  refundAmount        Decimal       @map("refund_amount") @db.Decimal(18, 2)
+  cancelledByMemberId String        @map("cancelled_by_member_id") @db.Uuid
+  createdAt           DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  booking     Booking            @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  cancelledBy OrganizationMember @relation("BookingCanceller", fields: [organizationId, cancelledByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, bookingId])
+  @@unique([organizationId, id])
+  @@map("booking_cancellations")
+}
+
+/// Ownership change: the old booking closes as TRANSFERRED and a successor booking for
+/// the new owner takes over the unit, price and schedule (append-only).
+model BookingTransfer {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  organizationId        String   @map("organization_id") @db.Uuid
+  fromBookingId         String   @map("from_booking_id") @db.Uuid
+  toBookingId           String   @map("to_booking_id") @db.Uuid
+  fromCustomerId        String   @map("from_customer_id") @db.Uuid
+  toCustomerId          String   @map("to_customer_id") @db.Uuid
+  transferFee           Decimal  @map("transfer_fee") @db.Decimal(18, 2)
+  reason                String?  @db.VarChar(500)
+  transferredByMemberId String   @map("transferred_by_member_id") @db.Uuid
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  fromBooking   Booking            @relation("TransferFrom", fields: [organizationId, fromBookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  toBooking     Booking            @relation("TransferTo", fields: [organizationId, toBookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  fromCustomer  Customer           @relation("TransferFromCustomer", fields: [organizationId, fromCustomerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  toCustomer    Customer           @relation("TransferToCustomer", fields: [organizationId, toCustomerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  transferredBy OrganizationMember @relation("BookingTransferrer", fields: [organizationId, transferredByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, fromBookingId])
+  @@unique([organizationId, toBookingId])
+  @@unique([organizationId, id])
+  @@map("booking_transfers")
 }
 
 // ─── Security events (append-only; app role may INSERT only) ────────────────────

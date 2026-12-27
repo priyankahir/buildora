@@ -219,8 +219,11 @@ describe('customer detail', () => {
       if (init?.method === 'PUT') {
         return apiError(409, 'VERSION_CONFLICT', 'Someone else changed this record.');
       }
-      if (new URL(url, 'http://buildora.test').pathname.endsWith('/duplicates')) {
-        return json({ data: [] });
+      const path = new URL(url, 'http://buildora.test').pathname;
+      if (path.endsWith('/duplicates')) return json({ data: [] });
+      // The customer's bookings card.
+      if (path.endsWith('/bookings')) {
+        return json({ data: [], meta: { pageSize: 20, hasMore: false, nextCursor: null } });
       }
       return json({ data: detail });
     });

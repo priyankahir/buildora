@@ -11,7 +11,9 @@ import {
   type DuplicateCustomerMatchDto,
   type DuplicateQuery,
 } from '@buildora/shared';
+import { ErrorCode } from '@buildora/shared';
 import type { PrismaClient } from '../../database/prisma.js';
+import { AppError } from '../../shared/errors/app-error.js';
 import { withTenant, type TenantTx } from '../../database/tenant.js';
 import { toCursorPage } from '../../shared/pagination.js';
 import type { SecretBox } from '../../shared/secret-box.js';
@@ -19,6 +21,7 @@ import type { TenantContext } from '../../types/context.js';
 import { writeAudit } from '../audit/audit.writer.js';
 import { hasProjectPermission } from '../authz/project-access.js';
 import { canViewLead } from '../crm/lead-access.js';
+import { countLiveBookingsOfCustomer } from '../bookings/bookings.service.js';
 import { versionConflict } from '../projects/projects.service.js';
 import { createCustomerKycService } from './customer-kyc.service.js';
 import {
@@ -176,9 +179,14 @@ export function createCustomersService(deps: { prisma: PrismaClient; kycBox: Sec
       await withTenant(prisma, ctx, async (tx) => {
         const row = await loadCustomerForChange(tx, ctx, customerId);
         assertNotArchived(row);
-        // TODO(Phase 6.3 bookings): refuse with INVALID_STATE while the customer has live
-        // (non-cancelled) bookings — check them here, under the customer row lock taken
-        // above, so a booking cannot be confirmed between the check and the archive.
+        // Live bookings (held … registered) block archiving. Checked under the customer row
+        // lock taken above; a new hold re-checks the customer is not archived.
+        if ((await countLiveBookingsOfCustomer(tx, ctx.organizationId, row.id)) > 0) {
+          throw new AppError(
+            ErrorCode.INVALID_STATE,
+            'This customer has active bookings. Cancel or transfer them before archiving.',
+          );
+        }
         await tx.customer.updateMany({
           where: { id: row.id, organizationId: ctx.organizationId },
           data: { archivedAt: new Date(), version: { increment: 1 } },

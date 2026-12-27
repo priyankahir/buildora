@@ -53,6 +53,11 @@ Notes:
   import bookings.
 - `bookings → finance` is a direct call (posting must be in the same transaction as the booking
   change). Finance never imports bookings; it receives a `source` reference.
+- **As built (Phase 6.3):** payment plans and bookings live in one module (`modules/bookings`). Bookings
+  call CRM directly in the same transaction (`markLeadWon`, `reopenLeadAfterCancellation` reuse
+  `closeOutLead` / `autoMoveStatus`) rather than through an event, because the lead change must commit
+  with the booking. Inventory calls `expireDueHolds` on unit reads and refuses to delete units with
+  booking history; customers refuses to archive a customer with live bookings.
 - Documents, notifications, approvals and audit are cross-cutting services every module may use.
 - Dashboard and reports are **read-only consumers** (query services / SQL views). They never write
   business data.

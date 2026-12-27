@@ -22,6 +22,9 @@ import { createAuditService } from './modules/audit/audit.service.js';
 import { accountRoutes, authRoutes } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAuthzService } from './modules/authz/authz.service.js';
+import { bookingsRoutes, paymentPlansRoutes } from './modules/bookings/bookings.routes.js';
+import { createBookingsService } from './modules/bookings/bookings.service.js';
+import { createPaymentPlansService } from './modules/bookings/payment-plans.service.js';
 import { crmRoutes } from './modules/crm/crm.routes.js';
 import { createCrmService } from './modules/crm/crm.service.js';
 import { customersRoutes } from './modules/customers/customers.routes.js';
@@ -125,6 +128,8 @@ export function createApp(deps: AppDependencies): Express {
       createCustomersService({ prisma, kycBox: createSecretBox(config.kyc.encryptionKey) }),
     ),
   );
+  registry.mount(tenant, '/payment-plans', paymentPlansRoutes(createPaymentPlansService(prisma)));
+  registry.mount(tenant, '/bookings', bookingsRoutes(createBookingsService(prisma)));
   const tenantRoutes: RegisteredRoute[] = registry.assertGuarded();
   app.locals['tenantRoutes'] = tenantRoutes;
 

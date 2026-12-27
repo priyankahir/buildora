@@ -36,6 +36,10 @@ export const ErrorCode = {
   VERSION_CONFLICT: 'VERSION_CONFLICT',
   /** The action is not allowed in the record's current state (e.g. editing a booked unit's price). */
   INVALID_STATE: 'INVALID_STATE',
+  /** The unit is blocked, not for sale or already held / booked by someone else. */
+  UNIT_NOT_AVAILABLE: 'UNIT_NOT_AVAILABLE',
+  /** The temporary hold ran out before the booking was confirmed: hold the unit again. */
+  HOLD_EXPIRED: 'HOLD_EXPIRED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -66,4 +70,6 @@ export const errorStatus: Record<ErrorCode, number> = {
   MFA_CHALLENGE_EXPIRED: 400,
   VERSION_CONFLICT: 409,
   INVALID_STATE: 422,
+  UNIT_NOT_AVAILABLE: 409,
+  HOLD_EXPIRED: 409,
 };

@@ -41,6 +41,8 @@ const ENTITY_LABELS: Record<AuditEntityType, string> = {
   lead: 'Lead',
   site_visit: 'Site visit',
   customer: 'Customer',
+  payment_plan: 'Payment plan',
+  booking: 'Booking',
 };
 
 const FIELD_LABELS: Record<string, string> = {

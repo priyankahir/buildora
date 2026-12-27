@@ -17,6 +17,12 @@ Implementation map:
   (own vs all, organization-wide or per project) is decided in one place:
   `modules/crm/lead-access.ts` (`leadVisibilityWhere` for lists, `assertLeadPermission` for single
   leads; invisible → 404, visible but not allowed → 403). Customers are organization-level.
+- Phase 6.3: `payment_plans`, `payment_plan_milestones`, `bookings`, `booking_price_components`,
+  `booking_applicants`, `booking_schedule_items`, `booking_events`, `booking_cancellations`,
+  `booking_transfers` use the standard policy and composite FKs (bookings → units via
+  `(organization_id, project_id, unit_id)`). Booking access follows the unit's project:
+  `modules/bookings/booking-common.ts` (`assertBookingPermission`: no `booking.view` there → 404,
+  visible but not allowed → 403; lists filter with `projectsWith(ctx, 'booking.view')`).
 - Proof: `backend/src/database/__tests__/tenant-isolation.integration.test.ts` and
   `backend/src/modules/organizations/__tests__/organizations.integration.test.ts`
 

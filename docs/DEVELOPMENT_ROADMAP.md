@@ -1,10 +1,18 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slices 6.1 and 6.2 done.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slices 6.1, 6.2 and 6.3 done.**
 
 Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
-(done)**, 6.3 bookings, 6.4 finance (demands, payments, allocations, GL foundation), 6.5 PDF
+(done)**, **6.3 bookings (done)**, 6.4 finance (demands, payments, allocations, GL foundation), 6.5 PDF
 documents, 6.6 dashboard & "Load sample project".
+
+Phase 6.3 results: payment plan templates (instalments totalling 100%, on booking / days after /
+stage), bookings with hold → confirm → approval → agreement → registration, release, lazy hold
+expiry, cancellation (terms recorded; refunds in 6.4) and transfer to a new owner (successor
+booking). Double booking is prevented by a unit row lock plus a database unique index (tested with
+8 simultaneous holds). Prices are frozen at confirmation, the schedule is generated, the unit and
+lead follow the booking, and approvals need a second person. Booking, payment plan and hold
+screens. 646 automated tests.
 
 Phase 6.2 results: leads (sources, pipeline statuses, assignment, project-scoped visibility,
 duplicate warnings), timeline, follow-ups and site visits, lead → customer conversion, customers

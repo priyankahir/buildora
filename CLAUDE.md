@@ -6,7 +6,14 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 ## Current phase
 
 Phase 0 approved (2026-12-25). **Phases 1–5 complete; Phase 6 in progress (6.1 projects &
-inventory and 6.2 customers & CRM done; next 6.3 bookings).**
+inventory, 6.2 customers & CRM and 6.3 bookings done; next 6.4 finance).**
+
+Booking patterns (Phase 6.3, `modules/bookings`):
+- Lock order is always unit → booking → lead (`lockUnitRow` / `lockBooking`); access via
+  `assertBookingPermission(ctx, projectId, key)` with the project from the booking/unit row.
+- Any read of bookings or units calls `expireDueHolds` first (lazy expiry, `SKIP LOCKED`, System audit).
+- Direct confirmation and approval share `completeConfirmation`; money math only in
+  `booking-pricing.ts` with `Prisma.Decimal` (half-up to paise, last instalment takes the remainder).
 
 CRM patterns (Phase 6.2):
 - Personal fields (phone, email, address, DOB, notes) go into audit records only via

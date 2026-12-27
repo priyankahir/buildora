@@ -203,6 +203,40 @@ price changes never alter signed bookings.
 
 ### 5.2 Bookings (concurrency-protected)
 
+**As built in Phase 6.3** (migration `20261227120000_payment_plans_bookings`):
+
+- `bookings`: `project_id`, `unit_id` (composite FK `(organization_id, project_id, unit_id)` →
+  `property_units`, so a booking's project always matches its unit's), `customer_id`,
+  `booking_number` (`BKG-00001`, `document_sequences` key `booking`, allocated at hold),
+  `status`, `hold_expires_at`, `lead_id`, `sales_member_id`, `channel_partner_name` (free text until
+  Phase 7), frozen price (`list_price`, `discount_amount`, `discount_reason`, `gst_amount`,
+  `agreement_value`), `booking_amount` + reference (recorded only; payments arrive in 6.4),
+  `payment_plan_id` + `payment_plan_name` (snapshot), `held_by_member_id`,
+  `confirmation_requested_at`, `confirmed_at`, `decided_by_member_id`/`decided_at` (approver or
+  rejecter), `agreement_date/number`, `registration_date/number`, `closed_at`,
+  `transferred_from_id` (unique: one successor per booking), `notes`, `version`.
+- `booking_price_components` (base price + the unit's charges at confirmation; discount only on the
+  base line; GST per line), `booking_applicants` (co-applicants, positions 2–10),
+  `booking_schedule_items` (instalments: `amount` before GST + `gst_amount`, `due_date`, `paid_amount`
+  maintained by 6.4, status `PENDING … PAID, WAIVED, CANCELLED`), `booking_events` (status history;
+  `actor_member_id` NULL = system), `booking_cancellations` (status before, reason, amount paid,
+  deduction, refund), `booking_transfers` (from/to booking and customer, fee, reason).
+- Double-booking guard: partial unique index **`bookings_one_live_per_unit`** on
+  `(organization_id, unit_id) WHERE status IN ('ON_HOLD','PENDING_APPROVAL','CONFIRMED','AGREEMENT_SIGNED','REGISTERED')`.
+  TRANSFERRED is not live, so a transfer opens the successor in the same transaction.
+- CHECKs: ON_HOLD needs `hold_expires_at`; amounts ≥ 0 and discount ≤ list price;
+  `agreement_value = list_price − discount_amount + gst_amount`; priced once confirmation is
+  requested; CONFIRMED/AGREEMENT_SIGNED/REGISTERED/TRANSFERRED need `confirmed_at`; agreement and
+  registration dates required in their statuses; `closed_at` set exactly for CANCELLED / TRANSFERRED /
+  EXPIRED; `refund = greatest(paid − deduction, 0)`; a transfer needs a different customer.
+- Privileges: bookings and schedule rows are INSERT/UPDATE only (never deleted); price lines,
+  applicants, events, cancellations and transfers are INSERT-only.
+- **Transfer = successor booking**: the old booking closes as TRANSFERRED; a new booking (new
+  number, same unit, frozen price and open instalments, status of the old one) is created for the
+  new owner. Paid instalments stay on the old booking as history.
+
+Original design:
+
 **bookings**
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -233,6 +267,18 @@ reservation algorithm (row lock + lazy expiry + this index) is in §8.
 history tables. A transfer keeps the same booking row and records the ownership change.
 
 ### 5.3 Payment plans and demands
+
+**As built in Phase 6.3:** `payment_plans` (name unique per organization ignoring case via the
+expression index `payment_plans_name_unique`, optional `project_id` = NULL for all projects,
+`is_active`, `version`) and `payment_plan_milestones` (`sort_order`, `label`, `percentage
+NUMERIC(9,4)` in (0, 100], trigger `ON_BOOKING | DAYS_AFTER_BOOKING | ON_STAGE`, `days_after` set
+exactly for DAYS_AFTER_BOOKING, 0–3650). Percentages total 100 (validated in `@buildora/shared` and
+the service). Editing a plan replaces its instalments; bookings keep their own copy in
+`booking_schedule_items`. ON_STAGE replaces `CONSTRUCTION_MILESTONE` until construction milestones
+exist (Phase 7): the instalment has no due date until the stage is reached. Shares are rounded
+half-up to paise; the last instalment absorbs the rounding so the schedule totals the agreement value.
+
+Original design:
 - `payment_plans` (org templates: construction-linked, time-linked, down-payment).
 - `payment_plan_milestones` (template rows: label, percentage `NUMERIC(9,4)`, trigger type
   `ON_BOOKING | DAYS_AFTER | CONSTRUCTION_MILESTONE`, linked `construction_milestone_id`).
@@ -326,13 +372,14 @@ permission), S = soft/archive, N = never deleted (reverse/cancel only).
 | CRM | lead_sources | ✓ | – | – | – | S | (org, name) |
 | | leads | ✓ | opt | – | ✓ | S | partial (org, phone_normalized) for duplicate detection (soft warning, not hard block) |
 | | lead_activities, follow_ups, site_visits | ✓ | opt | – | – | H (own, recent) | – |
-| | customers, booking_applicants | ✓ | – | – | ✓ | S | (org, customer_code) |
+| | customers | ✓ | – | – | ✓ | S | (org, customer_code) |
 | | customer_kyc (PAN/Aadhaar masked + doc refs) | ✓ | – | – | ✓ (sensitive) | S | – |
 | | channel_partners | ✓ | – | – | ✓ | S | (org, code) |
-| Sales | bookings, booking_price_components | ✓ | ✓ | ✓ | ✓ | N | partial: one live booking per unit |
-| | booking_cancellations, booking_transfers | ✓ | ✓ | ✓ | ✓ | N | – |
-| | payment_plans, payment_plan_milestones | ✓ | opt | – | ✓ | S | (org, name) |
-| | booking_payment_schedule | ✓ | ✓ | ✓ | ✓ | N | – |
+| Sales | bookings | ✓ | ✓ | ✓ | ✓ | N | (org, booking_number); partial `bookings_one_live_per_unit` |
+| | booking_price_components, booking_applicants, booking_events | ✓ | via booking | ✓ | via booking | N (insert-only) | (booking, position) for applicants |
+| | booking_cancellations, booking_transfers | ✓ | via booking | ✓ | ✓ | N (insert-only) | one per booking |
+| | payment_plans, payment_plan_milestones | ✓ | opt | – | ✓ | S (deactivate); instalments replaced on edit | (org, lower(name)) |
+| | booking_schedule_items | ✓ | via booking | ✓ | via booking | N | (booking, sort_order) |
 | | sales_commissions | ✓ | ✓ | ✓ | ✓ | N | (booking, payee) |
 | Finance | fiscal_years, accounts | ✓ | – | ✓ | ✓ | N | (org, code) |
 | | journal_entries, journal_entry_lines | ✓ | opt | ✓ | ✓ | N | (org, entry_number) |
@@ -394,6 +441,23 @@ COMMIT
 - Confirmation re-locks the unit and booking, checks `hold_expires_at > now()`, then moves to
   CONFIRMED (or PENDING_APPROVAL), generates the payment schedule and posts nothing financial
   until money arrives.
+
+**As built in Phase 6.3** (`backend/src/modules/bookings`):
+
+- **Lock order everywhere: unit → booking → lead.** Every booking action reads the booking's unit
+  id, locks the unit row, then the booking row (`lockBooking`), then — for confirmation and
+  cancellation — the lead row. The CRM module never locks units or bookings, so there is no cycle.
+- Steps 1–6 above are implemented as written (column `unit_id`, unit column `status`); a unique
+  violation from `bookings_one_live_per_unit` is mapped to 409 `UNIT_NOT_AVAILABLE`. A booking
+  history row (`booking_events`) is written with every transition.
+- **Lazy expiry instead of a sweeper (for now):** `expireDueHolds` runs inside every request that
+  reads bookings or units (booking list/detail, unit list/detail, availability chart, hold). It
+  locks each affected unit with `FOR UPDATE SKIP LOCKED` (a unit another transaction is working on
+  is skipped — that transaction handles it; a read never waits), sets the booking EXPIRED, returns
+  an ON_HOLD unit to AVAILABLE, and writes an audit record with actor **System**. The proactive
+  sweeper arrives with the job queue (BullMQ).
+- Confirmation with an expired hold fails with 409 `HOLD_EXPIRED` (nothing is changed).
+- PENDING_APPROVAL has no expiry; the unit stays ON_HOLD until approval or rejection.
 
 ## 9. Payment integrity algorithm
 

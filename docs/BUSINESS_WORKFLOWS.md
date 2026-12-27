@@ -84,6 +84,36 @@ Rules (all enforced in the service, with the DB index as the final guard):
 - Every transition writes `audit_logs` and notifies the assigned sales member.
 - The payment status is validated before AGREEMENT_SIGNED (configurable minimum % paid).
 
+**As built in Phase 6.3:**
+- **Hold**: a customer (not archived) is required; optionally the lead it came from (it must be
+  converted to that customer). The hold lasts the organization's hold time (default 24 h).
+- **Release vs cancel**: a hold that will not become a sale is *released* (ON_HOLD → CANCELLED,
+  unit AVAILABLE). *Cancel* is only for sold bookings (CONFIRMED, AGREEMENT_SIGNED, REGISTERED;
+  REGISTERED needs `booking.cancel_registered`).
+- **Confirm**: the price is frozen from the unit as it is at that moment (base price + charges,
+  discount on the base price only, GST per line), the instalments are copied from the chosen
+  payment plan, co-applicants and the booking amount received are recorded.
+- **Approval** is needed when any of these apply (the reasons are shown before confirming):
+  the organization requires approval for every booking (`booking_requires_approval`); a discount
+  is given by someone without `booking.discount.approve`; the discounted base price is below the
+  unit's internal minimum price (the minimum itself is never shown). Approving such a price needs
+  `booking.discount.approve`. **Four-eyes**: the member who sent the booking for approval cannot
+  decide it. Rejection needs a reason and frees the unit.
+- On CONFIRMED: instalment due dates count from the confirmation day (organization time zone;
+  "on reaching a stage" instalments get a date later), the unit becomes BOOKED, and the lead
+  becomes WON (its pending follow-ups and scheduled visits are cancelled).
+- **Agreement signed / registered** record their date (not in the future; registration not before
+  the agreement) and number. Registration marks the unit SOLD. Document uploads arrive with the
+  document module; the minimum-%-paid check before AGREEMENT_SIGNED arrives with payments (6.4).
+- **Cancel** records amount paid, deduction (≤ amount paid) and refund = paid − deduction. The
+  refund payment and journal entries are created by finance in 6.4. The unit returns to AVAILABLE,
+  unpaid instalments are cancelled, and a WON lead goes back to NEGOTIATION (unless another sale
+  still comes from it).
+- **Transfer** follows the successor-booking recommendation above (fee and reason recorded; open
+  instalments move to the new owner, paid ones stay on the old booking).
+- **Expiry** is lazy until the job queue exists: whenever bookings or units are read, holds whose
+  time ran out are expired (actor "System"). Notifications arrive with the notifications module.
+
 ## 2. Payment schedule and demands
 
 ```mermaid

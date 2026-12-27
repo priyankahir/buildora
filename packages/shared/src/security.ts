@@ -76,6 +76,19 @@ export const AUDIT_ACTIONS = [
   'customer.kyc_updated',
   'customer.kyc_verified',
   'customer.kyc_revealed',
+  'payment_plan.created',
+  'payment_plan.updated',
+  'booking.held',
+  'booking.released',
+  'booking.expired',
+  'booking.confirmation_requested',
+  'booking.confirmed',
+  'booking.approved',
+  'booking.rejected',
+  'booking.agreement_signed',
+  'booking.registered',
+  'booking.cancelled',
+  'booking.transferred',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -92,6 +105,8 @@ export const AUDIT_ENTITY_TYPES = [
   'lead',
   'site_visit',
   'customer',
+  'payment_plan',
+  'booking',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -139,6 +154,19 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'customer.kyc_updated': 'Customer KYC details changed',
   'customer.kyc_verified': 'Customer KYC verified or rejected',
   'customer.kyc_revealed': 'Full KYC number viewed',
+  'payment_plan.created': 'Payment plan created',
+  'payment_plan.updated': 'Payment plan updated',
+  'booking.held': 'Unit put on hold',
+  'booking.released': 'Hold released',
+  'booking.expired': 'Hold expired',
+  'booking.confirmation_requested': 'Booking sent for approval',
+  'booking.confirmed': 'Booking confirmed',
+  'booking.approved': 'Booking approved',
+  'booking.rejected': 'Booking rejected',
+  'booking.agreement_signed': 'Sale agreement signed',
+  'booking.registered': 'Sale deed registered',
+  'booking.cancelled': 'Booking cancelled',
+  'booking.transferred': 'Booking transferred to a new owner',
 };
 
 export type AuditValue = string | number | boolean | null | string[];

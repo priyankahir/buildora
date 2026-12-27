@@ -1,6 +1,8 @@
 'use client';
 
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Handshake, Loader2, Plus, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useFieldArray } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -16,6 +18,7 @@ import {
   type ManualUnitStatus,
   type UnitDto,
 } from '@buildora/shared';
+import { workspaceHref } from '@/components/layout/navigation';
 import { ConfirmationDialog } from '@/components/shared/confirmation-dialog';
 import { DetailList, DetailsDrawer } from '@/components/shared/details-drawer';
 import { FormDialog } from '@/components/shared/form/form-dialog';
@@ -26,6 +29,8 @@ import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { useBookingsOf } from '@/features/bookings/api';
+import { HoldUnitDialog } from '@/features/bookings/hold-unit-dialog';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
 import { formatArea, formatMoney } from '@/lib/format';
@@ -356,6 +361,10 @@ export function UnitDrawer({
   const canBlock = useCanInProject(projectId, 'property.block') && !archived;
   const canPrice = useCanInProject(projectId, 'property.pricing.edit') && !archived;
   const canDelete = useCanInProject(projectId, 'property.delete') && !archived;
+  const canHold = useCanInProject(projectId, 'booking.hold') && !archived;
+  const canSeeBookings = useCanInProject(projectId, 'booking.view');
+  const router = useRouter();
+  const [holding, setHolding] = useState(false);
   const [editing, setEditing] = useState<UnitDto | null>(null);
   const [pricingOpen, setPricingOpen] = useState<UnitDto | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -366,6 +375,17 @@ export function UnitDrawer({
     ? (BOOKING_CONTROLLED_STATUSES as readonly string[]).includes(u.status)
     : false;
   const areaUnit = u ? LABELS.areaUnit[u.areaUnit] : '';
+  // The unit's live booking (held … registered), to open it from here.
+  const bookings = useBookingsOf(
+    orgId,
+    { unitId: u?.id },
+    Boolean(u) && reserved && canSeeBookings,
+  );
+  const liveBooking = bookings.data?.data.find((b) =>
+    ['ON_HOLD', 'PENDING_APPROVAL', 'CONFIRMED', 'AGREEMENT_SIGNED', 'REGISTERED'].includes(
+      b.status,
+    ),
+  );
 
   const changeStatus = (status: ManualUnitStatus) => {
     if (!u) return;
@@ -492,6 +512,26 @@ export function UnitDrawer({
               </ul>
             </section>
 
+            {u.status === 'AVAILABLE' && canHold ? (
+              <Button
+                className="w-full"
+                onClick={() => {
+                  setHolding(true);
+                }}
+              >
+                <Handshake aria-hidden /> Hold for a customer
+              </Button>
+            ) : null}
+            {reserved && liveBooking ? (
+              <Button asChild variant="outline" className="w-full">
+                <Link
+                  href={workspaceHref(context.organization.slug, `/bookings/${liveBooking.id}`)}
+                >
+                  <Handshake aria-hidden /> Open booking {liveBooking.bookingNumber}
+                </Link>
+              </Button>
+            ) : null}
+
             {reserved ? (
               <p className="rounded-md bg-info-soft px-3 py-2 text-[13px] text-info-text">
                 This unit is part of a booking. Its details, price and availability change only
@@ -541,6 +581,19 @@ export function UnitDrawer({
         )}
       </DetailsDrawer>
 
+      {u && canHold ? (
+        <HoldUnitDialog
+          unit={u}
+          open={holding}
+          onClose={() => {
+            setHolding(false);
+          }}
+          onHeld={(booking) => {
+            onClose();
+            router.push(workspaceHref(context.organization.slug, `/bookings/${booking.id}`));
+          }}
+        />
+      ) : null}
       <EditDetailsDialog unit={editing} onClose={() => setEditing(null)} />
       <PricingDialog unit={pricingOpen} onClose={() => setPricingOpen(null)} />
       <ConfirmationDialog

@@ -33,7 +33,11 @@ Status: **Proposed (Phase 0).**
 7. Seeds: **reference data** (permissions catalogue, system role templates, default chart of
    accounts template, subscription plans) is idempotent, versioned and safe to run in any
    environment. **Demo data** seeds run only in local/dev and refuse to run when
-   `NODE_ENV=production`.
+. **Hand-written indexes are invisible to Prisma.** Partial and expression indexes created in
+   migration SQL — `bookings_one_live_per_unit` (the double-booking guard) and
+   `payment_plans_name_unique` (`lower(name)`) — are not in `schema.prisma`, so a generated
+   `prisma migrate diff` may propose dropping them. Never accept such a DROP: remove it from the
+   generated SQL. A database test checks that the guard index exists.
 
 ## 3. CI checks (from Phase 1/2)
 

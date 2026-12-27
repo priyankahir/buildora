@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
+import { CustomerBookingsCard } from '@/features/bookings/customer-bookings-card';
 import { mailtoHref } from '@/features/crm/format';
 import { formatDate } from '@/lib/format';
 import { useArchiveCustomer, useCustomer, useRefreshCustomer } from './api';
@@ -311,6 +312,7 @@ export function CustomerDetail({ customerId }: { customerId: string }) {
         <ProfileCard customer={c} className="lg:col-start-1 lg:row-start-1" />
         <KycCard key={c.id} customer={c} className="lg:col-start-2 lg:row-span-2 lg:row-start-1" />
         <LeadsCard customer={c} className="lg:col-start-1 lg:row-start-2" />
+        <CustomerBookingsCard customerId={c.id} className="lg:col-start-1 lg:row-start-3" />
       </div>
 
       {canEdit ? (

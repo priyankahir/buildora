@@ -27,6 +27,7 @@ import type { TenantContext } from '../../types/context.js';
 import { diffFields, writeAudit, type AuditFields } from '../audit/audit.writer.js';
 import { assertProjectPermission, hasProjectPermission } from '../authz/project-access.js';
 import { assertNotArchived, versionConflict } from '../projects/projects.service.js';
+import { expireDueHolds } from '../bookings/booking-common.js';
 
 /** Most units created in one bulk request. */
 export const MAX_BULK_UNITS = 2000;
@@ -244,6 +245,7 @@ export function createInventoryService(prisma: PrismaClient) {
       return withTenant(prisma, ctx, async (tx) => {
         const project = await loadProjectState(tx, ctx, projectId);
         assertProjectPermission(ctx, project.id, 'property.view', 'Project not found.');
+        await expireDueHolds(tx, ctx.organizationId, { projectIds: [project.id] });
         const rows = await tx.building.findMany({
           where: { organizationId: ctx.organizationId, projectId: project.id },
           select: {
@@ -339,6 +341,7 @@ export function createInventoryService(prisma: PrismaClient) {
       try {
         await withTenant(prisma, ctx, async (tx) => {
           const building = await loadBuilding(tx, ctx, buildingId);
+          await expireDueHolds(tx, ctx.organizationId, { projectIds: [building.projectId] });
           assertProjectPermission(ctx, building.projectId, 'property.edit');
           assertNotArchived(building.project);
           const top = building.floors.at(-1)?.level ?? 0;
@@ -467,7 +470,14 @@ export function createInventoryService(prisma: PrismaClient) {
     },
 
     async getUnit(ctx: TenantContext, unitId: string): Promise<UnitDto> {
-      return withTenant(prisma, ctx, async (tx) => toUnitDto(await loadUnit(tx, ctx, unitId), ctx));
+      return withTenant(prisma, ctx, async (tx) => {
+        const unit = await loadUnit(tx, ctx, unitId);
+        // A hold that ran out is released before the unit is shown.
+        if (await expireDueHolds(tx, ctx.organizationId, { unitIds: [unit.id] })) {
+          return toUnitDto(await loadUnit(tx, ctx, unitId), ctx);
+        }
+        return toUnitDto(unit, ctx);
+      });
     },
 
     async createUnit(ctx: TenantContext, input: UnitCreateInput): Promise<UnitDto> {
@@ -760,6 +770,15 @@ export function createInventoryService(prisma: PrismaClient) {
         assertProjectPermission(ctx, unit.projectId, 'property.delete');
         assertNotArchived(unit.building.project);
         assertNotReserved(unit, 'record');
+        const history = await tx.booking.count({
+          where: { organizationId: ctx.organizationId, unitId: unit.id },
+        });
+        if (history > 0) {
+          throw new AppError(
+            ErrorCode.INVALID_STATE,
+            'This unit has booking history and cannot be deleted. Mark it as not for sale instead.',
+          );
+        }
         await tx.propertyUnit.delete({ where: { id: unit.id }, select: { id: true } });
         await writeAudit(tx, ctx, {
           action: 'unit.deleted',
