@@ -13,6 +13,8 @@ export type RouteGuard =
   | { kind: 'permission'; permissions: PermissionKey[] }
   /** Held organization-wide or in at least one project; the service checks the project. */
   | { kind: 'scoped-permission'; permissions: PermissionKey[] }
+  /** At least ONE of the keys, organization-wide or in a project; the service narrows. */
+  | { kind: 'scoped-any-permission'; permissions: PermissionKey[] }
   | { kind: 'any-member' };
 
 export type GuardedHandler = RequestHandler & { [ROUTE_GUARD]?: RouteGuard };
@@ -71,6 +73,36 @@ export function requireScopedPermission(
     next();
   };
   handler[ROUTE_GUARD] = { kind: 'scoped-permission', permissions: [...required] };
+  return handler;
+}
+
+/**
+ * Like requireScopedPermission, but holding ANY ONE of the keys (organization-wide or in
+ * at least one project) is enough — e.g. CRM lists need `crm.lead.view_own` OR
+ * `crm.lead.view_all`. The service must then narrow the result to what the member may
+ * see (for leads: `leadVisibilityWhere` / `assertCanViewLead`).
+ */
+export function requireAnyScopedPermission(
+  ...anyOf: [PermissionKey, PermissionKey, ...PermissionKey[]]
+): RequestHandler {
+  const handler: GuardedHandler = (req, _res, next) => {
+    const tenant = getTenant(req);
+    const holdsSomewhere = (key: PermissionKey) =>
+      tenant.permissions.has(key) ||
+      [...tenant.projectPermissions.values()].some((keys) => keys.has(key));
+    if (!anyOf.some(holdsSomewhere)) {
+      req.log.info({ anyOf, memberId: tenant.memberId }, 'Permission denied');
+      void req.recordSecurityEvent?.({
+        type: 'PERMISSION_DENIED',
+        organizationId: tenant.organizationId,
+        userId: tenant.userId,
+        metadata: { missing: anyOf.join('|') },
+      });
+      throw new AppError(ErrorCode.FORBIDDEN, 'You do not have permission to do this.');
+    }
+    next();
+  };
+  handler[ROUTE_GUARD] = { kind: 'scoped-any-permission', permissions: [...anyOf] };
   return handler;
 }
 

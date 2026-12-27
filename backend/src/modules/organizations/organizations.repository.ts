@@ -1,4 +1,5 @@
 import {
+  DEFAULT_LEAD_SOURCES,
   SYSTEM_ROLE_TEMPLATES,
   type CreateOrganizationInput,
   type SystemRoleKey,
@@ -107,5 +108,20 @@ export async function updateOrganization(
       ...(input.pan !== undefined ? { pan: input.pan } : {}),
     },
     select: organizationSelect,
+  });
+}
+
+/** Every new organization starts with the default CRM lead sources (editable later). */
+export async function insertDefaultLeadSources(
+  tx: TenantTx,
+  organizationId: string,
+): Promise<void> {
+  await tx.leadSource.createMany({
+    data: DEFAULT_LEAD_SOURCES.map((name, i) => ({
+      id: uuidv7(),
+      organizationId,
+      name,
+      sortOrder: i + 1,
+    })),
   });
 }

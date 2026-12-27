@@ -52,6 +52,7 @@ export function createOrganizationsService(prisma: PrismaClient) {
         return await withTenant(prisma, { organizationId, userId }, async (tx) => {
           const organization = await repo.insertOrganization(tx, organizationId, userId, input);
           const roleIds = await repo.insertSystemRoles(tx, organizationId);
+          await repo.insertDefaultLeadSources(tx, organizationId);
           const ownerRoleId = roleIds.get('ORG_OWNER');
           if (!ownerRoleId) throw new Error('Owner role template missing');
           const memberId = await repo.insertActiveMember(tx, organizationId, userId, [ownerRoleId]);

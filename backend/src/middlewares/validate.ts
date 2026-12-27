@@ -1,5 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import type { AnyObjectSchema, Schema } from 'yup';
+import { ValidationError, type AnyObjectSchema, type Schema } from 'yup';
 
 type RequestPart = 'params' | 'query' | 'body';
 
@@ -20,10 +20,20 @@ export function validate(schemas: RequestSchemas): RequestHandler {
     for (const part of ['params', 'query', 'body'] as const) {
       const schema = schemas[part];
       if (!schema) continue;
-      valid[part] = await schema.validate(req[part] ?? {}, {
-        abortEarly: false,
-        stripUnknown: true,
-      });
+      try {
+        valid[part] = await schema.validate(req[part] ?? {}, {
+          abortEarly: false,
+          stripUnknown: true,
+        });
+      } catch (err) {
+        // A custom transform or test that meets an unexpected type (e.g. an array where
+        // text was expected) throws a TypeError. That is bad input, not a server fault:
+        // answer 422 without echoing the value instead of 500.
+        if (err instanceof TypeError) {
+          throw new ValidationError('Invalid request', undefined, part, 'typeError');
+        }
+        throw err;
+      }
     }
     req.valid = valid;
     next();

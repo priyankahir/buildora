@@ -25,6 +25,10 @@ flowchart LR
   within the org. Show possible duplicates; the user merges or proceeds. Not a hard block,
   because family members share phones.
 - **Assignment**: manual, or round-robin by project/team (Phase 9 automation). Reassignment is audited.
+  The previous owner's pending follow-ups move with the lead (to the new owner, or to the person
+  who unassigned it), so reminders are never left with someone who can no longer see the lead.
+- **Closing a lead**: marking it LOST (or deleting it) cancels its pending follow-ups and scheduled
+  site visits, so overdue counts stay true. A WON lead is read-only.
 - **Conversion**: a lead converts to a customer (creating a new one or linking an existing one) at
   hold time, or earlier if the user chooses.
 

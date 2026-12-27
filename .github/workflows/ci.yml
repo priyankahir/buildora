@@ -75,6 +75,7 @@ jobs:
           APP_ORIGIN=http://localhost:3000
           JWT_ACCESS_SECRET=$(openssl rand -base64 48)
           MFA_ENCRYPTION_KEY=$(openssl rand -hex 32)
+          KYC_ENCRYPTION_KEY=$(openssl rand -hex 32)
           COOKIE_SECURE=false
           EMAIL_TRANSPORT=memory
           REDIS_URL=redis://localhost:6379

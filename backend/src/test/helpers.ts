@@ -45,6 +45,7 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
       cookieSecure: false,
     },
     mfa: { encryptionKey: '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff' },
+    kyc: { encryptionKey: 'ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100' },
     redisUrl: undefined,
     email: { transport: 'memory', from: 'Buildora <test@buildora.local>', fileDir: 'tmp/mail' },
     ...overrides,

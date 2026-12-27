@@ -5,6 +5,9 @@ Status: **Phase 2 implemented**: `users`, `organizations`, `organization_setting
 `security_events` (see `backend/prisma/schema.prisma`). Everything else below is still the
 proposed design, refined in the phase that builds it.
 
+Phase 6.2 added: `document_sequences`, `lead_sources`, `leads`, `lead_activities`, `follow_ups`,
+`site_visits`, `customers`, `customer_kyc` (§5.5, §5.7).
+
 Phase 4 added: `user_sessions`, `refresh_tokens`, `email_verification_tokens`,
 `password_reset_tokens` (global, hashed tokens, app role cannot delete), `organization_invitations`
 (RLS + a read-only policy keyed on `app.invitation_token_hash`, so a valid emailed token unlocks
@@ -263,11 +266,32 @@ entry** plus a new entry.
 constraint trigger re-checks at COMMIT as defence in depth.
 
 ### 5.5 document_sequences
+**As built in Phase 6.2:** `organization_id, key VARCHAR(40), next_value INT`, PK `(organization_id, key)`, RLS.
+Allocated by `backend/src/modules/sequences/document-sequence.ts` with one
+`INSERT … ON CONFLICT DO UPDATE SET next_value = next_value + 1 RETURNING` inside the business
+transaction (the row lock queues concurrent callers; a rollback releases the number). Per-fiscal-year
+series use the fiscal year in the key (e.g. `receipt:2026-27`) instead of a separate column; the
+prefix is applied in code (`CUS-00001`). First user: customer codes (key `customer`). Original design:
 `organization_id, sequence_key ('BOOKING', 'RECEIPT', 'INVOICE'), fiscal_year_id NULL, prefix,
 next_value BIGINT`, PK `(organization_id, sequence_key, fiscal_year_id)`. Allocated with
 `UPDATE … SET next_value = next_value + 1 RETURNING` inside the business transaction. This
 gives gapless numbering for receipts and invoices, because a rollback also rolls back the
 increment.
+
+### 5.7 CRM and customers (as built in Phase 6.2)
+
+| Table | Key columns and rules |
+| --- | --- |
+| `lead_sources` | Org-configurable list (`name` unique per org, `is_active`, `sort_order`); nine defaults seeded for every organization (back-filled by the migration). Deactivated, never deleted. |
+| `leads` | Contact (`full_name`, `phone` + `phone_normalized` E.164, `email` + `email_normalized`, `city`), interest (`project_id` NULL, `preferred_unit_type`, `preferred_configuration`, `budget_min/max NUMERIC(18,2)`), `status` enum (`NEW … NEGOTIATION, WON, LOST`), `lost_reason`, `assigned_member_id`, `created_by_member_id`, `customer_id` + `converted_at`, denormalised `next_follow_up_at` / `last_activity_at`, `status_changed_at`, soft delete `deleted_at`, `version`. CHECKs: budgets ≥ 0 and min ≤ max; LOST needs a reason; `customer_id` and `converted_at` set together. Duplicate detection uses non-unique indexes on the normalised phone/email (soft warning, never a block). |
+| `lead_activities` | Timeline (`type` enum: manual NOTE/CALL/EMAIL/WHATSAPP/MEETING, system STATUS_CHANGE/ASSIGNMENT/FOLLOW_UP/SITE_VISIT/CONVERSION; `body`, `occurred_at`). The app role may INSERT and DELETE (author, manual entries, 24 h) but never UPDATE. |
+| `follow_ups` | `due_at`, `note`, `status` (PENDING/DONE/CANCELLED), `outcome`, assignee, completer. CHECK: `completed_at` set exactly when not PENDING. |
+| `site_visits` | `project_id` (composite FK), `scheduled_at`, `status` (SCHEDULED/COMPLETED/CANCELLED/NO_SHOW), `conducted_by_member_id`, `feedback`, `version`. CHECK: `completed_at` set exactly when COMPLETED. |
+| `customers` | `customer_code` (unique per org, gapless `CUS-00001` from `document_sequences`), contact and address fields with normalised phone/email, `date_of_birth`, `occupation`, `archived_at`, `version`. Archived, never deleted. |
+| `customer_kyc` | One row per customer: `pan_encrypted` (AES-256-GCM, `KYC_ENCRYPTION_KEY`) + `pan_masked` (`XXXXXX234F`), `aadhaar_last4` only (the full Aadhaar number is never stored), `status` (PENDING/VERIFIED/REJECTED), verifier, `rejection_reason`, `version`. CHECKs keep the PAN pair, the verification fields and the rejection reason consistent. Document uploads arrive with file storage in Phase 6.4. |
+
+All eight tables (with `document_sequences`) use the standard tenant RLS policy and composite foreign
+keys `(organization_id, …)`. Nothing can be deleted by the app role except `lead_activities` rows.
 
 ### 5.6 Inventory
 `stock_transactions` is an **append-only ledger** (`type RECEIPT, ISSUE, TRANSFER_OUT,

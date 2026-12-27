@@ -68,3 +68,25 @@ export function diffFields(
   }
   return Object.keys(a).length > 0 ? { before: b, after: a } : null;
 }
+
+/**
+ * For personal fields (phone, email, address, notes …) record only THAT they changed —
+ * never the values — so the data can still be corrected or erased where it lives, and
+ * holders of `org.audit.view` alone do not see contact details.
+ */
+export function redactedChanges(
+  keys: readonly string[],
+  before: Record<string, string | null>,
+  after: Record<string, string | null>,
+): { before: AuditFields; after: AuditFields } {
+  const b: AuditFields = {};
+  const a: AuditFields = {};
+  for (const key of keys) {
+    const prev = before[key] ?? null;
+    const next = after[key] ?? null;
+    if (prev === next) continue;
+    b[key] = prev === null ? null : '(previous value)';
+    a[key] = next === null ? null : '(new value)';
+  }
+  return { before: b, after: a };
+}

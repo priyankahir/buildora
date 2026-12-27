@@ -159,6 +159,49 @@ Money and areas are decimal strings (`"4500000.00"`); `listPrice` = base + charg
 `floorPrice` is `null` unless you hold `property.pricing.view`. Organization context now includes
 `projectPermissions` (project id → extra permission keys).
 
+### Added in Phase 6.2 (customers & CRM)
+
+CRM permissions may be organization-wide or granted for one project. A lead belongs to the project
+it is interested in (`projectId`, optional). `crm.lead.view_all` shows every lead in the projects
+where it is held; `crm.lead.view_own` shows leads assigned to or created by you. Leads without a
+project need the permission organization-wide. Invisible leads → 404; visible but not allowed → 403.
+"Any of" guards let you in if you hold at least one of the keys somewhere; the service then checks
+the lead's own project. All routes below are under `/organization`.
+
+| Method & path | Permission | Notes |
+| --- | --- | --- |
+| `GET /crm/lead-sources` | any member | Active and inactive sources, ordered |
+| `POST /crm/lead-sources`, `PUT /crm/lead-sources/{id}` | `crm.settings.manage` (org-wide) | Names unique ignoring case → 409 `CONFLICT`; sources are deactivated, never deleted |
+| `GET /crm/leads` | any of `crm.lead.view_own` / `view_all` | Newest first; `?q=&status=A,B&projectId=&sourceId=&assignee=me\|unassigned\|{memberId}&followUp=overdue\|today\|upcoming\|none&cursor=&pageSize≤100`. "Today" uses the organization time zone |
+| `GET /crm/leads/summary` | same | Pipeline counts per status, unassigned open leads, leads with overdue / due-today follow-ups, upcoming site visits (`?projectId=`) |
+| `GET /crm/duplicates` | any of view_own / view_all / create | `?phone=&email=&excludeLeadId=`; phones compared in E.164 form. Matching leads you may open are listed; the others are only counted (`hiddenLeadCount`, no name, status or owner); customers only with `customer.view`. A warning, never a block |
+| `POST /crm/leads` | scoped `crm.lead.create` | Assigning to someone else needs `crm.lead.assign`; default owner = creator |
+| `GET/PUT /crm/leads/{id}` | view / scoped `crm.lead.edit` | PUT needs `version`; status and owner have their own endpoints |
+| `POST /crm/leads/{id}/status` | scoped `crm.lead.edit` | `{ status, lostReason?, version }`. WON is never accepted (set by confirmed bookings in 6.3); WON leads are read-only (details, status, notes, follow-ups, visits). LOST cancels pending follow-ups and scheduled visits; LOST → LOST with a new reason updates the reason |
+| `POST /crm/leads/{id}/assign` | scoped `crm.lead.assign` | `{ memberId \| null, version }` (`""` is rejected; only `null` unassigns); the new owner must be active and able to see the lead. The previous owner's pending follow-ups move to the new owner (to you when unassigning) |
+| `DELETE /crm/leads/{id}` | scoped `crm.lead.delete` | Soft delete; converted leads cannot be deleted; pending follow-ups and scheduled site visits are cancelled |
+| `POST /crm/leads/{id}/convert` | scoped `crm.lead.edit` + `customer.create` (new) or `customer.view` (existing) | `{ mode: 'new', customer: {…} }` or `{ mode: 'existing', customerId }` + `version`. Status is unchanged |
+| `GET/POST /crm/leads/{id}/activities` | view / scoped `crm.lead.edit` | Timeline (opaque cursor). Logging a call, email, WhatsApp or meeting on a NEW lead moves it to CONTACTED |
+| `DELETE /crm/leads/{id}/activities/{activityId}` | scoped `crm.lead.edit` | Only your own manual entries, within 24 hours |
+| `GET/POST /crm/leads/{id}/follow-ups` | view / scoped `crm.lead.edit` | Pending first; another assignee needs `crm.lead.assign` |
+| `POST /crm/follow-ups/{id}/complete` | scoped `crm.lead.edit` | `{ status: DONE \| CANCELLED, outcome? }` |
+| `GET /crm/follow-ups` | any of view_own / view_all | `?scope=mine\|all&status=&due=overdue\|today\|upcoming&cursor=` (due-date order, opaque cursor) |
+| `GET/POST /crm/leads/{id}/site-visits` | view / scoped `crm.site_visit.manage` | Scheduling moves NEW/CONTACTED/QUALIFIED leads to SITE_VISIT_SCHEDULED |
+| `PUT /crm/site-visits/{id}` | scoped `crm.site_visit.manage` | `{ status, scheduledAt?, feedback?, version }`; needs the permission in the VISITED project too; COMPLETED moves the lead to SITE_VISIT_DONE |
+| `GET /crm/site-visits` | any of view_own / view_all | `?projectId=&status=&upcoming=true&cursor=` (visit-time order; "upcoming" starts at the beginning of today) |
+| `GET /crm/assignable-members` | scoped `crm.lead.assign` | Active members who can see leads (`?projectId=` for one project) |
+| `GET /customers` | `customer.view` | Newest first; `?q=` (name, code, email; phone numbers in any format) `&kycStatus=&includeArchived=&cursor=` |
+| `GET /customers/duplicates` | `customer.view` | `?phone=&email=&excludeCustomerId=` → `{ data: [...] }` |
+| `POST /customers` | `customer.create` | Code `CUS-00001`, gapless per organization |
+| `GET/PUT /customers/{id}` | `customer.view` / `customer.edit` | GET includes masked KYC and linked leads; PUT needs `version`; archived customers are read-only |
+| `POST /customers/{id}/archive` | `customer.edit` | |
+| `GET/PUT /customers/{id}/kyc` | `customer.view` / `customer.edit` | Masked values only. PUT `{ pan?, aadhaar?, version? }`: omitted = keep, `null` = remove; only the last 4 Aadhaar digits are stored; any change sends KYC back to PENDING |
+| `POST /customers/{id}/kyc/decision` | `customer.edit` + `customer.kyc.view` | `{ decision: VERIFIED \| REJECTED, reason?, version }`; `verifiedBy`/`verifiedAt` record who decided and when (also for rejections) |
+| `POST /customers/{id}/kyc/reveal` | `customer.view` + `customer.kyc.view` | Full PAN; audited (`customer.kyc_revealed`) |
+
+All customer responses carry `Cache-Control: no-store`. Validation errors never echo the submitted
+value. `INVALID_STATE` is 422.
+
 ## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |

@@ -20,4 +20,15 @@ describe('redactUrl (access log)', () => {
     );
     expect(redactUrl(undefined)).toBeUndefined();
   });
+
+  it('masks phone numbers, emails and search text typed into queries', () => {
+    expect(redactUrl('/api/v1/organization/crm/duplicates?phone=9812345678&email=a%40b.test')).toBe(
+      '/api/v1/organization/crm/duplicates?phone=[REDACTED]&email=[REDACTED]',
+    );
+    expect(redactUrl('/api/v1/organization/customers?q=9812345678&pageSize=25')).toBe(
+      '/api/v1/organization/customers?q=[REDACTED]&pageSize=25',
+    );
+    // Other parameters that merely end in "q" are untouched.
+    expect(redactUrl('/x?faq=1')).toBe('/x?faq=1');
+  });
 });

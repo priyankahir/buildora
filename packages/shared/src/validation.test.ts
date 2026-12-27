@@ -17,6 +17,15 @@ describe('uuidString', () => {
       await expect(uuidString().validate(v)).rejects.toThrow();
     },
   );
+
+  it('treats an empty string as "not given", never as an id', async () => {
+    expect(uuidString().optional().validateSync('')).toBeUndefined();
+    expect(uuidString().optional().validateSync('  ')).toBeUndefined();
+    await expect(uuidString().required().validate('')).rejects.toThrow();
+    // `{ memberId: "" }` must not mean "unassign" (only null does).
+    await expect(uuidString().nullable().defined().validate('')).rejects.toThrow();
+    expect(uuidString().nullable().defined().validateSync(null)).toBeNull();
+  });
 });
 
 describe('decimal strings', () => {

@@ -20,6 +20,9 @@ export const REDACT_PATHS = [
   '*.secret',
   '*.pan',
   '*.aadhaar',
+  // KYC request bodies (PUT /customers/:id/kyc) if a request is ever logged with its body.
+  'req.body.pan',
+  'req.body.aadhaar',
   'databaseUrl',
 ];
 

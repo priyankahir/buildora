@@ -37,6 +37,10 @@ const ENTITY_LABELS: Record<AuditEntityType, string> = {
   project: 'Project',
   building: 'Building',
   unit: 'Unit',
+  lead_source: 'Lead source',
+  lead: 'Lead',
+  site_visit: 'Site visit',
+  customer: 'Customer',
 };
 
 const FIELD_LABELS: Record<string, string> = {

@@ -6,7 +6,14 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 ## Current phase
 
 Phase 0 approved (2026-12-25). **Phases 1–5 complete; Phase 6 in progress (6.1 projects &
-inventory done; next 6.2 customers & CRM).**
+inventory and 6.2 customers & CRM done; next 6.3 bookings).**
+
+CRM patterns (Phase 6.2):
+- Personal fields (phone, email, address, DOB, notes) go into audit records only via
+  `redactedChanges()` from `modules/audit/audit.writer.ts` — never their values.
+- Every change to a lead or its follow-ups/visits takes `lockLead` first; WON leads are read-only
+  (`assertNotWon`); a lead that stops being worked goes through `closeOutLead`.
+- Lists page with a keyset filter (`id < cursor` or `crm-cursor.ts`), never Prisma's row cursor.
 
 Project-scoped patterns (Phase 6.1):
 - Project resources use `requireScopedPermission(key)` on the route and

@@ -72,3 +72,11 @@ failed health checks.
 `MFA_ENCRYPTION_KEY` (64 hex characters = 32 random bytes) encrypts authenticator-app secrets.
 Store it in Secrets Manager. **Never rotate it by simply replacing it**: existing two-factor
 setups would stop working. Rotation needs a re-encryption job (values carry a `v1.` prefix for this).
+
+## Secrets added in Phase 6.2
+
+`KYC_ENCRYPTION_KEY` (64 hex characters, `openssl rand -hex 32`) encrypts customers' full PAN
+numbers. It must be a **different** key from `MFA_ENCRYPTION_KEY` (the API refuses to start if they
+are equal). Store it in Secrets Manager. The same rotation warning applies: replacing it without a
+re-encryption job makes stored PANs unreadable (masked copies and everything else keep working).
+Existing environments must add it before deploying 6.2, otherwise the API will not start.

@@ -1,10 +1,20 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slice 6.1 done.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slices 6.1 and 6.2 done.**
 
-Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, 6.2 customers & CRM,
-6.3 bookings, 6.4 finance (demands, payments, allocations, GL foundation), 6.5 PDF documents,
-6.6 dashboard & "Load sample project".
+Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
+(done)**, 6.3 bookings, 6.4 finance (demands, payments, allocations, GL foundation), 6.5 PDF
+documents, 6.6 dashboard & "Load sample project".
+
+Phase 6.2 results: leads (sources, pipeline statuses, assignment, project-scoped visibility,
+duplicate warnings), timeline, follow-ups and site visits, lead → customer conversion, customers
+with gapless codes, KYC (encrypted PAN with audited reveal, Aadhaar last 4 only), CRM and customer
+screens. A second review fixed 6 security issues (duplicate check leaking other leads, customer
+contact details in the audit log, PAN reveal without `customer.view`, phone/email/search text in
+access logs, `mailto:` parameter injection, visited-project check on site visits) and 10 workflow
+bugs (orphaned follow-ups after reassignment, LOST/deleted leads keeping reminders and visits,
+WON leads still editable, impossible dates, empty ids, text searches matching phones, customer
+list paging). 592 automated tests.
 
 Phase 6.1 results: projects (plan limit, optimistic locking, archive), buildings with automatic
 floors, units (single and bulk), pricing with extra charges and an internal floor price, manual

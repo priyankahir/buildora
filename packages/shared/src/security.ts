@@ -59,6 +59,23 @@ export const AUDIT_ACTIONS = [
   'unit.pricing_changed',
   'unit.status_changed',
   'unit.deleted',
+  'lead_source.created',
+  'lead_source.updated',
+  'lead.created',
+  'lead.updated',
+  'lead.status_changed',
+  'lead.assigned',
+  'lead.deleted',
+  'lead.converted',
+  'lead_activity.deleted',
+  'site_visit.scheduled',
+  'site_visit.updated',
+  'customer.created',
+  'customer.updated',
+  'customer.archived',
+  'customer.kyc_updated',
+  'customer.kyc_verified',
+  'customer.kyc_revealed',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -71,6 +88,10 @@ export const AUDIT_ENTITY_TYPES = [
   'project',
   'building',
   'unit',
+  'lead_source',
+  'lead',
+  'site_visit',
+  'customer',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -101,6 +122,23 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'unit.pricing_changed': 'Unit price changed',
   'unit.status_changed': 'Unit availability changed',
   'unit.deleted': 'Unit deleted',
+  'lead_source.created': 'Lead source added',
+  'lead_source.updated': 'Lead source updated',
+  'lead.created': 'Lead created',
+  'lead.updated': 'Lead details updated',
+  'lead.status_changed': 'Lead status changed',
+  'lead.assigned': 'Lead assigned',
+  'lead.deleted': 'Lead deleted',
+  'lead.converted': 'Lead converted to customer',
+  'lead_activity.deleted': 'Lead timeline entry deleted',
+  'site_visit.scheduled': 'Site visit scheduled',
+  'site_visit.updated': 'Site visit updated',
+  'customer.created': 'Customer created',
+  'customer.updated': 'Customer details updated',
+  'customer.archived': 'Customer archived',
+  'customer.kyc_updated': 'Customer KYC details changed',
+  'customer.kyc_verified': 'Customer KYC verified or rejected',
+  'customer.kyc_revealed': 'Full KYC number viewed',
 };
 
 export type AuditValue = string | number | boolean | null | string[];

@@ -74,7 +74,8 @@ Deliberate differences from the original design below:
 - **Permission denials** on tenant routes are written to `security_events` (`PERMISSION_DENIED`).
 - **Review hardening (Phase 6.1 review):** each MFA sign-in attempt is reserved atomically before
   the code is checked, so parallel guesses cannot exceed 5 per challenge; the access log masks the
-  invitation token in `/invitations/{token}` URLs and `token=` query values; unit changes take a
+  invitation token in `/invitations/{token}` URLs and `token=` query values (since the Phase 6.2
+  review also `phone=`, `email=` and `q=` values: personal data typed into searches); unit changes take a
   row lock before their state checks; a price editor without `property.pricing.view` keeps the
   existing internal floor price; access to an archived project can be removed (not granted).
 
@@ -110,6 +111,19 @@ Other rules:
   never taken from the body.
 - Field-level sensitivity: customer KYC numbers are returned masked unless the user holds
   `customer.kyc.view`; viewing unmasked data creates an audit record.
+  **As built (Phase 6.2):** the full PAN is stored only encrypted (AES-256-GCM, `KYC_ENCRYPTION_KEY`,
+  which must differ from `MFA_ENCRYPTION_KEY`) plus a masked copy; only the last 4 Aadhaar digits are
+  ever stored (the full number is discarded on receipt). Everyone with `customer.view` sees masked
+  values; `POST /customers/{id}/kyc/reveal` (`customer.view` + `customer.kyc.view`, response `Cache-Control: no-store`)
+  returns the full PAN and writes a `customer.kyc_revealed` audit record. Audit records of KYC changes
+  carry only "changed: yes/no" flags and the status, never the numbers. Verifying or rejecting KYC needs
+  `customer.edit` + `customer.kyc.view`.
+  **Personal data in the audit log (Phase 6.2 review):** for leads, customers and site-visit
+  feedback the audit log records only THAT contact details (phone, email, date of birth, address,
+  pincode, notes) changed — `"(previous value)"` / `"(new value)"` — never the values, so holders of
+  `org.audit.view` alone cannot read them. The lead duplicate check only counts leads the caller may
+  not open (`hiddenLeadCount`), so it cannot be used to look up other salespeople's leads. Emails are
+  limited to everyday characters (no `?`, `&`, `=`, `#`) and `mailto:` links are escaped.
 
 ## 4. API security
 

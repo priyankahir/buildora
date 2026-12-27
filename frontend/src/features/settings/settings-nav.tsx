@@ -12,6 +12,7 @@ const TABS: { label: string; path: string; permission: PermissionKey }[] = [
   { label: 'Roles & permissions', path: '/settings/roles', permission: 'org.role.view' },
   { label: 'Audit log', path: '/settings/audit-log', permission: 'org.audit.view' },
   { label: 'Security', path: '/settings/security', permission: 'org.settings.view' },
+  { label: 'Lead sources', path: '/settings/lead-sources', permission: 'crm.settings.manage' },
 ];
 
 /** Tabs across the settings pages (only those the member may open; the API enforces). */

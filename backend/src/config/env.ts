@@ -46,6 +46,12 @@ const envSchema = yup.object({
     .required()
     .matches(/^[0-9a-fA-F]{64}$/, { message: 'must be 64 hex characters' }),
 
+  /** 32-byte key (64 hex characters) that encrypts full customer PAN numbers at rest. */
+  KYC_ENCRYPTION_KEY: yup
+    .string()
+    .required()
+    .matches(/^[0-9a-fA-F]{64}$/, { message: 'must be 64 hex characters' }),
+
   /** Redis/Memurai for shared rate-limit counters. Required in production. */
   REDIS_URL: yup
     .string()
@@ -86,6 +92,7 @@ export interface AppConfig {
   appOrigin: string;
   auth: AuthConfig;
   mfa: { encryptionKey: string };
+  kyc: { encryptionKey: string };
   redisUrl: string | undefined;
   email: { transport: 'file' | 'memory'; from: string; fileDir: string };
 }
@@ -134,6 +141,9 @@ export function parseConfig(source: NodeJS.ProcessEnv): AppConfig {
     // Real delivery (SES/SMTP) is added with deployment (Phase 10).
     problems.push('EMAIL_TRANSPORT: memory transport is for tests only');
   }
+  if (env.KYC_ENCRYPTION_KEY.toLowerCase() === env.MFA_ENCRYPTION_KEY.toLowerCase()) {
+    problems.push('KYC_ENCRYPTION_KEY: must differ from MFA_ENCRYPTION_KEY');
+  }
   if (problems.length > 0) throw new ConfigError(problems);
 
   return {
@@ -155,6 +165,7 @@ export function parseConfig(source: NodeJS.ProcessEnv): AppConfig {
       cookieSecure: isProduction ? true : env.COOKIE_SECURE,
     },
     mfa: { encryptionKey: env.MFA_ENCRYPTION_KEY },
+    kyc: { encryptionKey: env.KYC_ENCRYPTION_KEY },
     redisUrl: env.REDIS_URL || undefined,
     email: { transport: env.EMAIL_TRANSPORT, from: env.EMAIL_FROM, fileDir: env.EMAIL_FILE_DIR },
   };

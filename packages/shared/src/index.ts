@@ -1,5 +1,7 @@
 export * from './api.js';
 export * from './auth.js';
+export * from './crm.js';
+export * from './customers.js';
 export * from './error-codes.js';
 export * from './organizations.js';
 export * from './permissions.js';

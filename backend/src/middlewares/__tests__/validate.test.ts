@@ -45,4 +45,33 @@ describe('validate middleware', () => {
     const fields = (res.body.error.details as { field: string }[]).map((d) => d.field).sort();
     expect(fields).toEqual(['floors', 'name']);
   });
+
+  it('never echoes a submitted value in type errors', async () => {
+    const res = await request(buildApp())
+      .post('/projects')
+      .send({ name: 'Sunrise', floors: '234567890123'.split('').join('-') });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.body)).not.toContain('2-3-4-5');
+  });
+
+  it('answers 422 (not 500) when a custom transform meets an unexpected type', async () => {
+    const schema = yup.object({
+      code: yup
+        .string()
+        .transform((v: string) => v.replace(/-/g, ''))
+        .required(),
+    });
+    const app = express();
+    app.use(express.json());
+    app.post('/x', validate({ body: schema }), (_req, res) => {
+      res.json({ ok: true });
+    });
+    app.use(errorHandler(silentLogger));
+    const res = await request(app)
+      .post('/x')
+      .send({ code: ['234567890123'] });
+    expect(res.status).toBe(422);
+    expect(res.body.error.code).toBe('VALIDATION_FAILED');
+    expect(JSON.stringify(res.body)).not.toContain('234567890123');
+  });
 });

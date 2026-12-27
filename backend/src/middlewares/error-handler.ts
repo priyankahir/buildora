@@ -37,9 +37,16 @@ export function normaliseError(err: unknown): NormalisedError {
 
   if (err instanceof ValidationError) {
     const issues = err.inner.length > 0 ? err.inner : [err];
+    // Yup's type-error messages print the submitted value ("… but the final value was: …"),
+    // which could echo personal data (PAN, Aadhaar, phone) back. Never return those.
     const details: ApiFieldError[] = issues.map((issue) => ({
       field: issue.path ?? '',
-      message: issue.message,
+      message:
+        issue.type === 'typeError'
+          ? issue.path
+            ? 'Invalid value'
+            : 'Invalid request'
+          : issue.message,
     }));
     return {
       status: 422,

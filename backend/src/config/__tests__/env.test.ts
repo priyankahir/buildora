@@ -6,6 +6,7 @@ const VALID = {
   APP_ORIGIN: 'http://localhost:3000',
   JWT_ACCESS_SECRET: 'a-very-long-random-secret-for-tests-only-123456',
   MFA_ENCRYPTION_KEY: 'ab'.repeat(32),
+  KYC_ENCRYPTION_KEY: 'cd'.repeat(32),
 };
 
 const PRODUCTION = {

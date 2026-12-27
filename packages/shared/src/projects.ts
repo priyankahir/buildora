@@ -154,7 +154,7 @@ export function generatedUnitNumber(level: number, seq: number, prefix = ''): st
 
 // ─── Schemas ─────────────────────────────────────────────────────────────────────
 
-const optionalText = (max: number) =>
+export const optionalText = (max: number) =>
   yup
     .string()
     .trim()
@@ -163,7 +163,7 @@ const optionalText = (max: number) =>
     .nullable()
     .default(null);
 
-const isoDate = () =>
+export const isoDate = () =>
   yup
     .string()
     .transform((v: string) => (v === '' ? null : v))
@@ -344,7 +344,7 @@ export const unitStatusSchema = yup.object({
 });
 export type UnitStatusInput = yup.InferType<typeof unitStatusSchema>;
 
-const csv = <T extends string>(values: readonly T[]) =>
+export const csv = <T extends string>(values: readonly T[]) =>
   yup
     .array(yup.string().oneOf(values).required())
     .transform((value: unknown, original: unknown) =>

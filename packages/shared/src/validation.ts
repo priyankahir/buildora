@@ -7,11 +7,17 @@ import * as yup from 'yup';
 export const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/**
+ * An empty string ("?projectId=", `{ memberId: "" }`) means "not given" (undefined), so
+ * it can never reach the database as an id: `.optional()` ignores it, `.required()` /
+ * `.defined()` reject it, and `null` stays the only way to clear a nullable id.
+ */
 export const uuidString = () =>
   yup
     .string()
     .trim()
-    .matches(UUID_PATTERN, { message: 'Must be a valid id', excludeEmptyString: true });
+    .transform((v: string | undefined) => (v === '' ? undefined : v))
+    .matches(UUID_PATTERN, { message: 'Must be a valid id' });
 
 /**
  * Decimal amounts travel as strings ("1250000.00") so JavaScript never rounds them

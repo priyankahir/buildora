@@ -78,14 +78,16 @@ model Organization {
   createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  createdBy    User                      @relation("OrganizationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  settings     OrganizationSettings?
-  subscription OrganizationSubscription?
-  members      OrganizationMember[]
-  roles        Role[]
-  invitations  OrganizationInvitation[]
-  auditLogs    AuditLog[]
-  projects     Project[]
+  createdBy         User                      @relation("OrganizationCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  settings          OrganizationSettings?
+  subscription      OrganizationSubscription?
+  members           OrganizationMember[]
+  roles             Role[]
+  invitations       OrganizationInvitation[]
+  auditLogs         AuditLog[]
+  projects          Project[]
+  leadSources       LeadSource[]
+  documentSequences DocumentSequence[]
 
   @@map("organizations")
 }
@@ -129,11 +131,21 @@ model OrganizationMember {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization    Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user            User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  roles           MemberRole[]
-  invitationsSent OrganizationInvitation[]
-  projectsCreated Project[]
+  organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user                User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roles               MemberRole[]
+  invitationsSent     OrganizationInvitation[]
+  projectsCreated     Project[]
+  leadsAssigned       Lead[]                   @relation("LeadAssignee")
+  leadsCreated        Lead[]                   @relation("LeadCreator")
+  followUpsAssigned   FollowUp[]               @relation("FollowUpAssignee")
+  followUpsCreated    FollowUp[]               @relation("FollowUpCreator")
+  followUpsCompleted  FollowUp[]               @relation("FollowUpCompleter")
+  leadActivities      LeadActivity[]
+  siteVisitsConducted SiteVisit[]              @relation("SiteVisitConductor")
+  siteVisitsCreated   SiteVisit[]              @relation("SiteVisitCreator")
+  customersCreated    Customer[]
+  kycVerified         CustomerKyc[]
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -254,6 +266,8 @@ model Project {
   createdBy    OrganizationMember @relation(fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   buildings    Building[]
   memberRoles  MemberRole[]
+  leads        Lead[]
+  siteVisits   SiteVisit[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -414,6 +428,279 @@ model UnitCharge {
   @@unique([organizationId, id])
   @@index([organizationId, unitId])
   @@map("unit_charges")
+}
+
+// ─── CRM & customers (Phase 6.2) ────────────────────────────────────────────────
+
+/// Gapless per-organization counters for human-readable numbers (customer codes now;
+/// booking, receipt and invoice numbers later). Allocated inside the business
+/// transaction, so a rolled-back transaction never burns a number.
+model DocumentSequence {
+  organizationId String   @map("organization_id") @db.Uuid
+  key            String   @db.VarChar(40)
+  /// The value the NEXT allocation returns.
+  nextValue      Int      @default(1) @map("next_value")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+
+  @@id([organizationId, key])
+  @@map("document_sequences")
+}
+
+/// Organization-configurable list (Walk-in, Website, Referral …). Deactivated, never deleted.
+model LeadSource {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String   @db.VarChar(60)
+  isActive       Boolean  @default(true) @map("is_active")
+  sortOrder      Int      @default(0) @map("sort_order")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  leads        Lead[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, id])
+  @@map("lead_sources")
+}
+
+/// WON is set only by the booking workflow (Phase 6.3). LOST needs a reason.
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  SITE_VISIT_SCHEDULED
+  SITE_VISIT_DONE
+  NEGOTIATION
+  WON
+  LOST
+}
+
+model Lead {
+  id                     String     @id @default(uuid(7)) @db.Uuid
+  organizationId         String     @map("organization_id") @db.Uuid
+  fullName               String     @map("full_name") @db.VarChar(150)
+  phone                  String     @db.VarChar(20)
+  /// E.164 (e.g. +919812345678), for duplicate detection.
+  phoneNormalized        String     @map("phone_normalized") @db.VarChar(16)
+  email                  String?    @db.VarChar(254)
+  emailNormalized        String?    @map("email_normalized") @db.VarChar(254)
+  city                   String?    @db.VarChar(100)
+  sourceId               String?    @map("source_id") @db.Uuid
+  /// Project the person is interested in. Drives project-scoped visibility.
+  projectId              String?    @map("project_id") @db.Uuid
+  preferredUnitType      UnitType?  @map("preferred_unit_type")
+  preferredConfiguration String?    @map("preferred_configuration") @db.VarChar(30)
+  budgetMin              Decimal?   @map("budget_min") @db.Decimal(18, 2)
+  budgetMax              Decimal?   @map("budget_max") @db.Decimal(18, 2)
+  notes                  String?    @db.VarChar(2000)
+  status                 LeadStatus @default(NEW)
+  lostReason             String?    @map("lost_reason") @db.VarChar(300)
+  assignedMemberId       String?    @map("assigned_member_id") @db.Uuid
+  createdByMemberId      String     @map("created_by_member_id") @db.Uuid
+  /// Set when the lead is converted to (or linked with) a customer.
+  customerId             String?    @map("customer_id") @db.Uuid
+  convertedAt            DateTime?  @map("converted_at") @db.Timestamptz(3)
+  /// Earliest pending follow-up (kept in sync by the CRM service).
+  nextFollowUpAt         DateTime?  @map("next_follow_up_at") @db.Timestamptz(3)
+  lastActivityAt         DateTime?  @map("last_activity_at") @db.Timestamptz(3)
+  statusChangedAt        DateTime   @default(now()) @map("status_changed_at") @db.Timestamptz(3)
+  /// Soft delete (crm.lead.delete): hidden everywhere, kept for history.
+  deletedAt              DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  version                Int        @default(1)
+  createdAt              DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  source     LeadSource?         @relation(fields: [organizationId, sourceId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project    Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  assignedTo OrganizationMember? @relation("LeadAssignee", fields: [organizationId, assignedMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy  OrganizationMember  @relation("LeadCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  customer   Customer?           @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  activities LeadActivity[]
+  followUps  FollowUp[]
+  siteVisits SiteVisit[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, phoneNormalized])
+  @@index([organizationId, emailNormalized])
+  @@index([organizationId, status])
+  @@index([organizationId, assignedMemberId, status])
+  @@index([organizationId, projectId, status])
+  @@index([organizationId, customerId])
+  @@index([organizationId, nextFollowUpAt])
+  @@map("leads")
+}
+
+enum LeadActivityType {
+  NOTE
+  CALL
+  EMAIL
+  WHATSAPP
+  MEETING
+  /// System entries (written by the service, never by hand):
+  STATUS_CHANGE
+  ASSIGNMENT
+  FOLLOW_UP
+  SITE_VISIT
+  CONVERSION
+}
+
+/// The lead timeline. Manual entries may be deleted by their author for 24 hours.
+model LeadActivity {
+  id                String           @id @default(uuid(7)) @db.Uuid
+  organizationId    String           @map("organization_id") @db.Uuid
+  leadId            String           @map("lead_id") @db.Uuid
+  type              LeadActivityType
+  body              String           @db.VarChar(2000)
+  /// When it happened (a call logged afterwards keeps its real time).
+  occurredAt        DateTime         @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  createdByMemberId String           @map("created_by_member_id") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  lead      Lead               @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy OrganizationMember @relation(fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, leadId, occurredAt])
+  @@map("lead_activities")
+}
+
+enum FollowUpStatus {
+  PENDING
+  DONE
+  CANCELLED
+}
+
+model FollowUp {
+  id                  String         @id @default(uuid(7)) @db.Uuid
+  organizationId      String         @map("organization_id") @db.Uuid
+  leadId              String         @map("lead_id") @db.Uuid
+  dueAt               DateTime       @map("due_at") @db.Timestamptz(3)
+  note                String?        @db.VarChar(500)
+  status              FollowUpStatus @default(PENDING)
+  outcome             String?        @db.VarChar(500)
+  assignedMemberId    String         @map("assigned_member_id") @db.Uuid
+  createdByMemberId   String         @map("created_by_member_id") @db.Uuid
+  completedByMemberId String?        @map("completed_by_member_id") @db.Uuid
+  completedAt         DateTime?      @map("completed_at") @db.Timestamptz(3)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead        Lead                @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  assignedTo  OrganizationMember  @relation("FollowUpAssignee", fields: [organizationId, assignedMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   OrganizationMember  @relation("FollowUpCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  completedBy OrganizationMember? @relation("FollowUpCompleter", fields: [organizationId, completedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, leadId])
+  @@index([organizationId, assignedMemberId, status, dueAt])
+  @@index([organizationId, status, dueAt])
+  @@map("follow_ups")
+}
+
+enum SiteVisitStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model SiteVisit {
+  id                  String          @id @default(uuid(7)) @db.Uuid
+  organizationId      String          @map("organization_id") @db.Uuid
+  leadId              String          @map("lead_id") @db.Uuid
+  projectId           String          @map("project_id") @db.Uuid
+  scheduledAt         DateTime        @map("scheduled_at") @db.Timestamptz(3)
+  status              SiteVisitStatus @default(SCHEDULED)
+  /// Who shows the site (defaults to the lead's owner).
+  conductedByMemberId String?         @map("conducted_by_member_id") @db.Uuid
+  feedback            String?         @db.VarChar(1000)
+  completedAt         DateTime?       @map("completed_at") @db.Timestamptz(3)
+  createdByMemberId   String          @map("created_by_member_id") @db.Uuid
+  version             Int             @default(1)
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  lead        Lead                @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project     Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  conductedBy OrganizationMember? @relation("SiteVisitConductor", fields: [organizationId, conductedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   OrganizationMember  @relation("SiteVisitCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, leadId])
+  @@index([organizationId, projectId, scheduledAt])
+  @@index([organizationId, status, scheduledAt])
+  @@map("site_visits")
+}
+
+/// Buyers. Archived, never deleted (bookings and payments will reference them).
+model Customer {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  /// CUS-00001, from document_sequences ('customer').
+  customerCode      String    @map("customer_code") @db.VarChar(20)
+  fullName          String    @map("full_name") @db.VarChar(150)
+  phone             String    @db.VarChar(20)
+  phoneNormalized   String    @map("phone_normalized") @db.VarChar(16)
+  alternatePhone    String?   @map("alternate_phone") @db.VarChar(20)
+  email             String?   @db.VarChar(254)
+  emailNormalized   String?   @map("email_normalized") @db.VarChar(254)
+  dateOfBirth       DateTime? @map("date_of_birth") @db.Date
+  occupation        String?   @db.VarChar(100)
+  addressLine       String?   @map("address_line") @db.VarChar(300)
+  city              String?   @db.VarChar(100)
+  state             String?   @db.VarChar(100)
+  pincode           String?   @db.VarChar(10)
+  notes             String?   @db.VarChar(2000)
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdByMemberId String    @map("created_by_member_id") @db.Uuid
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy OrganizationMember @relation(fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  kyc       CustomerKyc?
+  leads     Lead[]
+
+  @@unique([organizationId, customerCode])
+  @@unique([organizationId, id])
+  @@index([organizationId, phoneNormalized])
+  @@index([organizationId, emailNormalized])
+  @@index([organizationId, archivedAt])
+  @@map("customers")
+}
+
+enum KycStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+/// Identity details, one row per customer. The full PAN is stored only encrypted
+/// (AES-256-GCM, KYC_ENCRYPTION_KEY); only the last 4 digits of Aadhaar are ever stored.
+model CustomerKyc {
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  organizationId     String    @map("organization_id") @db.Uuid
+  customerId         String    @map("customer_id") @db.Uuid
+  panMasked          String?   @map("pan_masked") @db.VarChar(10)
+  panEncrypted       String?   @map("pan_encrypted") @db.VarChar(200)
+  aadhaarLast4       String?   @map("aadhaar_last4") @db.Char(4)
+  status             KycStatus @default(PENDING)
+  rejectionReason    String?   @map("rejection_reason") @db.VarChar(300)
+  verifiedByMemberId String?   @map("verified_by_member_id") @db.Uuid
+  verifiedAt         DateTime? @map("verified_at") @db.Timestamptz(3)
+  version            Int       @default(1)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer   Customer            @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  verifiedBy OrganizationMember? @relation(fields: [organizationId, verifiedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, customerId])
+  @@unique([organizationId, id])
+  @@map("customer_kyc")
 }
 
 // ─── Security events (append-only; app role may INSERT only) ────────────────────

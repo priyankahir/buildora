@@ -22,6 +22,10 @@ import { createAuditService } from './modules/audit/audit.service.js';
 import { accountRoutes, authRoutes } from './modules/auth/auth.routes.js';
 import { createAuthService } from './modules/auth/auth.service.js';
 import { createAuthzService } from './modules/authz/authz.service.js';
+import { crmRoutes } from './modules/crm/crm.routes.js';
+import { createCrmService } from './modules/crm/crm.service.js';
+import { customersRoutes } from './modules/customers/customers.routes.js';
+import { createCustomersService } from './modules/customers/customers.service.js';
 import { createEmailService, type EmailTransport } from './modules/email/email.service.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import {
@@ -49,6 +53,7 @@ import { createRolesService } from './modules/roles/roles.service.js';
 import { createSecurityEventsService } from './modules/security-events/security-events.service.js';
 import type { Logger } from './shared/logger.js';
 import type { Redis } from './shared/redis.js';
+import { createSecretBox } from './shared/secret-box.js';
 
 export interface AppDependencies {
   config: AppConfig;
@@ -112,6 +117,14 @@ export function createApp(deps: AppDependencies): Express {
   registry.mount(tenant, '/audit-logs', auditRoutes(createAuditService(prisma)));
   registry.mount(tenant, '/projects', projectsRoutes(createProjectsService(prisma)));
   registry.mount(tenant, '/', inventoryRoutes(createInventoryService(prisma)));
+  registry.mount(tenant, '/crm', crmRoutes(createCrmService(prisma)));
+  registry.mount(
+    tenant,
+    '/customers',
+    customersRoutes(
+      createCustomersService({ prisma, kycBox: createSecretBox(config.kyc.encryptionKey) }),
+    ),
+  );
   const tenantRoutes: RegisteredRoute[] = registry.assertGuarded();
   app.locals['tenantRoutes'] = tenantRoutes;
 

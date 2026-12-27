@@ -12,6 +12,11 @@ Implementation map:
 - Phase 6.1: `projects`, `buildings`, `floors`, `property_units`, `unit_charges` use the standard
   policy and composite FKs. Project-scoped access: `modules/authz/project-access.ts`
   (`assertProjectPermission` → 404 when the project is invisible, 403 when visible but not allowed).
+- Phase 6.2: `document_sequences`, `lead_sources`, `leads`, `lead_activities`, `follow_ups`,
+  `site_visits`, `customers`, `customer_kyc` use the standard policy and composite FKs. Lead visibility
+  (own vs all, organization-wide or per project) is decided in one place:
+  `modules/crm/lead-access.ts` (`leadVisibilityWhere` for lists, `assertLeadPermission` for single
+  leads; invisible → 404, visible but not allowed → 403). Customers are organization-level.
 - Proof: `backend/src/database/__tests__/tenant-isolation.integration.test.ts` and
   `backend/src/modules/organizations/__tests__/organizations.integration.test.ts`
 
