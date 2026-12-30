@@ -1,6 +1,6 @@
 'use client';
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type {
   AuditLogDto,
   AuditLogQuery,
@@ -17,6 +17,7 @@ import type {
   RoleInput,
 } from '@buildora/shared';
 import { apiData, apiRequest } from '@/lib/api-client';
+import { tenantKeys, useApiMutation } from '@/lib/query';
 
 /**
  * Query keys for tenant data always start with ['org', organizationId] so switching
@@ -25,22 +26,25 @@ import { apiData, apiRequest } from '@/lib/api-client';
  */
 export const orgKeys = {
   mine: ['my-organizations'] as const,
-  all: (orgId: string) => ['org', orgId] as const,
-  context: (orgId: string) => ['org', orgId, 'context'] as const,
+  all: tenantKeys.all,
+  context: (orgId: string) => [...tenantKeys.all(orgId), 'context'] as const,
   members: (orgId: string, cursor?: string) =>
-    ['org', orgId, 'members', cursor ?? 'first'] as const,
-  allMembers: (orgId: string) => ['org', orgId, 'members', 'all'] as const,
-  roles: (orgId: string) => ['org', orgId, 'roles'] as const,
-  invitations: (orgId: string) => ['org', orgId, 'invitations'] as const,
-  auditLogs: (orgId: string, filters: object) => ['org', orgId, 'audit-logs', filters] as const,
+    [...tenantKeys.all(orgId), 'members', cursor ?? 'first'] as const,
+  allMembers: (orgId: string) => [...tenantKeys.all(orgId), 'members', 'all'] as const,
+  roles: (orgId: string) => [...tenantKeys.all(orgId), 'roles'] as const,
+  invitations: (orgId: string) => [...tenantKeys.all(orgId), 'invitations'] as const,
+  auditLogs: (orgId: string, filters: object) => [...tenantKeys.auditLogs(orgId), filters] as const,
 };
 
-export function useMyOrganizations(enabled = true) {
-  return useQuery({
+/** The signed-in user's organizations (shared by the hook and the sign-in redirect). */
+export const myOrganizationsQuery = () =>
+  queryOptions({
     queryKey: orgKeys.mine,
     queryFn: () => apiData<MyOrganizationDto[]>('/me/organizations'),
-    enabled,
   });
+
+export function useMyOrganizations(enabled = true) {
+  return useQuery({ ...myOrganizationsQuery(), enabled });
 }
 
 export function useOrganizationContext(organizationId: string | undefined) {
@@ -53,11 +57,10 @@ export function useOrganizationContext(organizationId: string | undefined) {
 }
 
 export function useCreateOrganization() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (input: CreateOrganizationInput) =>
       apiData<OrganizationDto>('/organizations', { method: 'POST', body: input }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: orgKeys.mine }),
+    invalidates: [orgKeys.mine],
   });
 }
 
@@ -66,28 +69,26 @@ export function useCreateOrganization() {
  * 200 when they already have one open).
  */
 export function useCreateSampleOrganization() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: () => apiData<MyOrganizationDto>('/organizations/sample', { method: 'POST' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: orgKeys.mine }),
+    invalidates: [orgKeys.mine],
   });
 }
 
 /** Close the current sample organization (hidden and read-only afterwards; nothing deleted). */
 export function useCloseSampleOrganization(organizationId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: () =>
       apiRequest<void>('/organization/sample/close', { method: 'POST', organizationId }),
-    onSuccess: async () => {
+    onSuccess: (_data, _vars, queryClient) => {
       queryClient.removeQueries({ queryKey: orgKeys.all(organizationId) });
-      await queryClient.invalidateQueries({ queryKey: orgKeys.mine });
     },
+    invalidates: [orgKeys.mine],
   });
 }
 
 export function useRememberOrganization() {
-  return useMutation({
+  return useApiMutation({
     mutationFn: (organizationId: string) =>
       apiRequest<void>('/me/last-organization', { method: 'PUT', body: { organizationId } }),
   });
@@ -152,12 +153,12 @@ export function useInvitations(organizationId: string, enabled: boolean) {
   });
 }
 
-function useOrgMutation<TVars>(organizationId: string, fn: (vars: TVars) => Promise<unknown>) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: orgKeys.all(organizationId) }),
-  });
+/** Member, role and security changes can change what anyone sees: refresh the whole org. */
+function useOrgMutation<TVars, TData>(
+  organizationId: string,
+  mutationFn: (vars: TVars) => Promise<TData>,
+) {
+  return useApiMutation({ mutationFn, invalidates: [orgKeys.all(organizationId)] });
 }
 
 export function useInviteMember(organizationId: string) {

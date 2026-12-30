@@ -45,6 +45,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
 import { formatArea, formatDate, formatMoney, formatNumber, humanize } from '@/lib/format';
@@ -74,6 +75,16 @@ const cellTone: Record<string, string> = {
   brand: 'bg-secondary text-primary border-primary/30 hover:border-primary',
   danger: 'bg-danger-soft text-danger-text border-danger/30 hover:border-danger',
   neutral: 'bg-neutral-soft text-neutral-text border-border hover:border-neutral-text',
+};
+
+/** Solid legend swatches: the pale tile fills vanish at legend size, above all in dark mode. */
+const legendSwatch: Record<string, string> = {
+  success: 'bg-success',
+  warning: 'bg-warning',
+  info: 'bg-info',
+  brand: 'bg-primary',
+  danger: 'bg-danger',
+  neutral: 'bg-neutral-text',
 };
 
 /** Floor-by-floor grid of a building: one coloured tile per unit, top floor first. */
@@ -144,7 +155,7 @@ function AvailabilityChart({
       >
         {UNIT_STATUSES.map((s) => (
           <li key={s} className="flex items-center gap-1.5">
-            <span aria-hidden className={cn('size-3 rounded-sm border', cellTone[statusTone(s)])} />
+            <span aria-hidden className={cn('size-3 rounded-sm', legendSwatch[statusTone(s)])} />
             {humanize(s)}
           </li>
         ))}
@@ -618,59 +629,44 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
         />
       </div>
 
-      <div>
-        <div
-          role="tablist"
-          aria-label="Project sections"
-          className="scrollbar-thin -mx-1 mb-4 flex gap-1 overflow-x-auto border-b px-1"
-        >
+      <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
+        <TabsList aria-label="Project sections">
           {tabs.map((t) => (
-            <button
-              key={t.id}
-              id={`tab-${t.id}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              aria-controls={`panel-${t.id}`}
-              onClick={() => setTab(t.id)}
-              className={cn(
-                '-mb-px inline-flex h-10 shrink-0 items-center border-b-2 px-3 text-[13px] font-medium whitespace-nowrap transition-colors',
-                tab === t.id
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
-              )}
-            >
+            <TabsTrigger key={t.id} value={t.id}>
               {t.label}
-            </button>
+            </TabsTrigger>
           ))}
-        </div>
-        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-          {buildings.isPending ? (
-            <Skeleton className="h-64" />
-          ) : buildings.isError ? (
-            <ErrorState
-              message={errorText(buildings.error, 'Could not load buildings.')}
-              onRetry={() => void buildings.refetch()}
-            />
-          ) : tab === 'availability' ? (
-            <AvailabilityChart
-              orgId={orgId}
-              projectId={projectId}
-              buildings={buildings.data}
-              onOpenUnit={setUnitId}
-            />
-          ) : tab === 'units' ? (
-            <UnitsTab orgId={orgId} projectId={projectId} onOpenUnit={setUnitId} />
-          ) : (
-            <BuildingsTab
-              orgId={orgId}
-              projectId={projectId}
-              buildings={buildings.data}
-              archived={archived}
-            />
-          )}
-        </div>
-      </div>
+        </TabsList>
+        {tabs.map((t) => (
+          // A minimum height keeps the page from collapsing while a tab loads.
+          <TabsContent key={t.id} value={t.id} className="min-h-72">
+            {buildings.isPending ? (
+              <Skeleton className="h-64" />
+            ) : buildings.isError ? (
+              <ErrorState
+                message={errorText(buildings.error, 'Could not load buildings.')}
+                onRetry={() => void buildings.refetch()}
+              />
+            ) : t.id === 'availability' ? (
+              <AvailabilityChart
+                orgId={orgId}
+                projectId={projectId}
+                buildings={buildings.data}
+                onOpenUnit={setUnitId}
+              />
+            ) : t.id === 'units' ? (
+              <UnitsTab orgId={orgId} projectId={projectId} onOpenUnit={setUnitId} />
+            ) : (
+              <BuildingsTab
+                orgId={orgId}
+                projectId={projectId}
+                buildings={buildings.data}
+                archived={archived}
+              />
+            )}
+          </TabsContent>
+        ))}
+      </Tabs>
 
       <UnitDrawer
         projectId={projectId}

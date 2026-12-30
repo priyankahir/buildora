@@ -29,11 +29,12 @@ describe('system role templates', () => {
     }
   });
 
-  it('gives the Owner every permission and Admin everything except billing', () => {
+  it('gives the Owner every permission and Admin everything except billing and View as', () => {
     expect(getSystemRoleTemplate('ORG_OWNER').permissions).toHaveLength(ALL_PERMISSION_KEYS.length);
     const admin = getSystemRoleTemplate('ADMIN').permissions;
     expect(admin).not.toContain('org.billing.manage');
-    expect(admin).toHaveLength(ALL_PERMISSION_KEYS.length - 1);
+    expect(admin).not.toContain('org.member.impersonate');
+    expect(admin).toHaveLength(ALL_PERMISSION_KEYS.length - 2);
   });
 
   it('keeps Read Only free of changes, exports, KYC and audit access', () => {

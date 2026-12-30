@@ -10,6 +10,7 @@ import { ConfirmationDialog } from '@/components/shared/confirmation-dialog';
 import { Button } from '@/components/ui/button';
 import { Can, useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
+import { tenantKeys } from '@/lib/query';
 import { useCloseSampleOrganization, useCreateSampleOrganization } from './api';
 
 /**
@@ -27,7 +28,7 @@ export function useOpenSampleOrganization() {
       onSuccess: (org) => {
         toast.success('Sample project ready', { id: pending });
         // Drop every cached tenant query before showing another organization.
-        queryClient.removeQueries({ queryKey: ['org'] });
+        queryClient.removeQueries({ queryKey: tenantKeys.everything });
         router.push(workspaceHref(org.slug, '/dashboard'));
       },
       onError: (err) => {

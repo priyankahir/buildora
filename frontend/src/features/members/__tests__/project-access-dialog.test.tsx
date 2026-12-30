@@ -88,12 +88,51 @@ describe('ProjectAccessDialog', () => {
       'Old Tower',
     );
     // … so unticking its role and saving removes the access.
-    await user.click(within(dialog).getByRole('checkbox', { name: /Site viewer/ }));
+    await user.click(within(dialog).getByRole('combobox', { name: 'Roles: Site viewer' }));
+    await user.click(await within(dialog).findByRole('option', { name: 'Site viewer' }));
+    await user.keyboard('{Escape}');
     await user.click(within(dialog).getByRole('button', { name: 'Remove access' }));
     await vi.waitFor(() => {
       expect(onClose).toHaveBeenCalled();
     });
     const put = fetchMock.mock.calls.find(([, init]) => init?.method === 'PUT');
     expect(JSON.parse(String(put?.[1]?.body))).toEqual({ projectId: ARCHIVED_ID, roleIds: [] });
+  });
+
+  it('picks roles from the multi-select by searching their names (ids stay internal)', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    const noGrants = { ...member, projectGrants: [] };
+    render(wrap(<ProjectAccessDialog member={noGrants} roles={[role]} onClose={onClose} />));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('combobox', { name: 'Project' }));
+    await user.click(await screen.findByRole('option', { name: /Skyline/ }));
+
+    await user.click(within(dialog).getByRole('combobox', { name: 'Roles' }));
+    // The panel renders inside the dialog (patched package), so its search field gets focus.
+    const search = await within(dialog).findByPlaceholderText('Search roles…');
+    await user.type(search, 'site');
+    expect(search).toHaveValue('site');
+    expect(search).toHaveFocus();
+    await user.click(await within(dialog).findByRole('option', { name: 'Site viewer' }));
+    // The dialog stays open and the field's name now carries the chosen role.
+    expect(dialog).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole('combobox', { name: 'Roles: Site viewer' }),
+    ).toBeInTheDocument();
+  });
+
+  it('filters roles by name, not by their ids', async () => {
+    const user = userEvent.setup();
+    const sales: RoleDto = { ...role, id: '01900000-0000-7000-8000-0000000000r2', name: 'Sales' };
+    const noGrants = { ...member, projectGrants: [] };
+    render(wrap(<ProjectAccessDialog member={noGrants} roles={[role, sales]} onClose={vi.fn()} />));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(await within(dialog).findByRole('combobox', { name: 'Project' }));
+    await user.click(await screen.findByRole('option', { name: /Skyline/ }));
+    await user.click(within(dialog).getByRole('combobox', { name: 'Roles' }));
+    await user.type(await within(dialog).findByPlaceholderText('Search roles…'), 'sal');
+    expect(within(dialog).getByRole('option', { name: 'Sales' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('option', { name: 'Site viewer' })).not.toBeInTheDocument();
   });
 });

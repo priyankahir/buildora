@@ -146,6 +146,21 @@ Other rules:
   409). Nothing is posted into a closed fiscal year. Every demand, payment and posting is audited in
   the same transaction.
 
+**View as another member (impersonation).** An Owner can see Buildora exactly as one member of
+their own organization sees it, to check what that member can access. The safeguards:
+- Only `org.member.impersonate` holders (the Owner role; the Admin template excludes it), only
+  with MFA turned on, never for themselves, another Owner, an inactive member or another org.
+- **Read-only:** `resolveOrganization` refuses every unsafe request with
+  `IMPERSONATION_READ_ONLY`, except the one that stops viewing. The owner's identity (`userId`)
+  never changes, so sign-in, account and MFA routes still act on the owner.
+- At most 30 minutes (DB CHECK); bound to the sign-in session that started it, so other devices
+  and a new sign-in are unaffected; ends itself when it expires or the member is suspended or
+  promoted to Owner.
+- The member is emailed when it starts; start and stop are audited (rows that cannot be edited
+  or deleted), and a red banner with "Stop viewing" stays on every page.
+- Permissions are re-resolved for the member on every request, as for any member, so the view
+  never shows more than the member could see.
+
 ## 4. API security
 
 | Control | Design |
@@ -161,7 +176,7 @@ Other rules:
 | Logging | pino with redaction paths (`password`, `token`, `authorization`, `cookie`, `*.pan`, `*.aadhaar`, `secret*`) |
 | Idempotency | `Idempotency-Key` header required on payment creation and recommended on other financial POSTs |
 | Pagination caps | `pageSize ≤ 100` everywhere; exports run as background jobs with row caps |
-| Dependency security | `yarn npm audit` in CI, Dependabot/Renovate, lockfile committed |
+| Dependency security | `yarn npm audit` in CI, Dependabot/Renovate, lockfile committed. Known open advisories (2026-12-30 audit), all in development tooling and not in the running app: `mysql2` and `effect` (via the Prisma 7.10.1 CLI and `@prisma/config`; 7.10.1 is the latest 7.x and Prisma 8 needs Node ≥ 24.11), `minimatch`, `tar`, and the ESLint 9 end-of-life notice (pinned until eslint-config-next supports 10). Re-check when Node or Prisma is upgraded. Runtime packages added after Phase 6.6: `axios` 1.23.0 (pinned exactly, published with provenance; the single HTTP client in `frontend/src/lib/api-client.ts`, same-origin cookies only, no automatic XSRF cookie handling) and `react-multiselect-ui` 2.1.0 (one maintainer, bundles its own Radix Popover, cmdk and tailwind-merge; kept behind `components/shared/multi-select.tsx` and patched via `.yarn/patches/` so its popover works inside dialogs and has no nested buttons — review the patch on every upgrade). |
 | Secrets | `.env` only locally (gitignored); AWS Secrets Manager in prod; env validated at boot |
 
 ## 5. Data protection

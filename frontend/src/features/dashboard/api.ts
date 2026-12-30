@@ -3,9 +3,10 @@
 import { useQuery } from '@tanstack/react-query';
 import type { DashboardSummaryDto } from '@buildora/shared';
 import { apiData } from '@/lib/api-client';
+import { tenantKeys } from '@/lib/query';
 
 export const dashboardKeys = {
-  summary: (orgId: string) => ['org', orgId, 'dashboard'] as const,
+  summary: tenantKeys.dashboard,
 };
 
 /**

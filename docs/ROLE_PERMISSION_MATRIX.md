@@ -24,7 +24,7 @@ The permission cache is in-process and version-keyed (not Redis), see `TENANT_IS
 
 | Module | Permissions |
 | --- | --- |
-| Organization | `org.settings.view`, `org.settings.manage`, `org.billing.manage`, `org.member.view`, `org.member.invite`, `org.member.manage`, `org.role.view`, `org.role.manage`, `org.audit.view`, `org.branch.manage` |
+| Organization | `org.settings.view`, `org.settings.manage`, `org.billing.manage`, `org.member.view`, `org.member.invite`, `org.member.manage`, `org.role.view`, `org.role.manage`, `org.audit.view`, `org.branch.manage`, `org.member.impersonate` (Owner only — not in the Admin template: "View as" another member, read-only, needs MFA) |
 | Projects | `project.view`, `project.create`, `project.edit`, `project.archive`, `project.team.manage`, `project.document.manage` |
 | Properties | `property.view`, `property.create`, `property.edit`, `property.delete`, `property.pricing.view`, `property.pricing.edit`, `property.block` (management hold), `property.export` |
 | CRM | `crm.lead.view_own`, `crm.lead.view_all`, `crm.lead.create`, `crm.lead.edit`, `crm.lead.assign`, `crm.lead.delete`, `crm.lead.import`, `crm.lead.export`, `crm.site_visit.manage`, `crm.settings.manage` |

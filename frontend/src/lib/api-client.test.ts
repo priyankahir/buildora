@@ -96,6 +96,53 @@ describe('api client', () => {
     await expect(apiData('/me')).rejects.toMatchObject({ code: 'NETWORK_ERROR' });
   });
 
+  it('fetches a fresh CSRF token once on CSRF_FAILED and retries with it', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(403, { error: { code: 'CSRF_FAILED', message: 'csrf' } }))
+      .mockResolvedValueOnce(json(200, { data: { csrfToken: 'fresh-token' } })) // GET /auth/csrf
+      .mockResolvedValueOnce(json(200, { data: { saved: true } }));
+    await expect(apiData('/organization/leads', { method: 'POST', body: {} })).resolves.toEqual({
+      saved: true,
+    });
+    expect(fetchMock.mock.calls[1]![0]).toBe('/api/v1/auth/csrf');
+    const retry = fetchMock.mock.calls[2]![1]?.headers as Record<string, string>;
+    expect(retry['X-CSRF-Token']).toBe('fresh-token');
+  });
+
+  it('does not loop: a second CSRF_FAILED becomes an ApiError', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(403, { error: { code: 'CSRF_FAILED', message: 'csrf' } }))
+      .mockResolvedValueOnce(json(200, { data: { csrfToken: 'fresh-token' } }))
+      .mockResolvedValueOnce(json(403, { error: { code: 'CSRF_FAILED', message: 'csrf' } }));
+    await expect(
+      apiData('/organization/leads', { method: 'POST', body: {} }),
+    ).rejects.toMatchObject({ status: 403, code: 'CSRF_FAILED' });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('passes an abort through as an AbortError (not an ApiError)', async () => {
+    const controller = new AbortController();
+    fetchMock.mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('aborted', 'AbortError'));
+          });
+        }),
+    );
+    const pending = apiData('/me', { signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('returns undefined for 204 and builds the query string without empty values', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(
+      apiRequest('/organization/leads', { query: { q: 'a b', status: 'NEW,WON', empty: '' } }),
+    ).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/v1/organization/leads?q=a+b&status=NEW%2CWON');
+  });
+
   describe('files', () => {
     const pdf = (disposition: string) =>
       new Response('%PDF-1.7', {

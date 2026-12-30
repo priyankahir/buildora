@@ -1,6 +1,6 @@
 'use client';
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
   IDEMPOTENCY_KEY_HEADER,
   type AccountDto,
@@ -32,40 +32,47 @@ import {
   type TrialBalanceDto,
 } from '@buildora/shared';
 import { apiData, apiRequest } from '@/lib/api-client';
+import { tenantKeys, useApiMutation } from '@/lib/query';
 
 const FINANCE = '/organization/finance';
 
 /** Every key starts with ['org', orgId] so switching organizations drops them all. */
 export const financeKeys = {
-  all: (orgId: string) => ['org', orgId, 'finance'] as const,
+  all: tenantKeys.finance,
   invoices: (orgId: string, filters: object) =>
-    ['org', orgId, 'finance', 'invoices', filters] as const,
-  invoice: (orgId: string, id: string) => ['org', orgId, 'finance', 'invoice', id] as const,
+    [...tenantKeys.finance(orgId), 'invoices', filters] as const,
+  invoice: (orgId: string, id: string) => [...tenantKeys.finance(orgId), 'invoice', id] as const,
   payments: (orgId: string, filters: object) =>
-    ['org', orgId, 'finance', 'payments', filters] as const,
-  payment: (orgId: string, id: string) => ['org', orgId, 'finance', 'payment', id] as const,
+    [...tenantKeys.finance(orgId), 'payments', filters] as const,
+  payment: (orgId: string, id: string) => [...tenantKeys.finance(orgId), 'payment', id] as const,
   statement: (orgId: string, bookingId: string) =>
-    ['org', orgId, 'finance', 'statement', bookingId] as const,
-  depositAccounts: (orgId: string) => ['org', orgId, 'finance', 'deposit-accounts'] as const,
-  accounts: (orgId: string) => ['org', orgId, 'finance', 'accounts'] as const,
-  fiscalYears: (orgId: string) => ['org', orgId, 'finance', 'fiscal-years'] as const,
+    [...tenantKeys.finance(orgId), 'statement', bookingId] as const,
+  depositAccounts: (orgId: string) => [...tenantKeys.finance(orgId), 'deposit-accounts'] as const,
+  accounts: (orgId: string) => [...tenantKeys.finance(orgId), 'accounts'] as const,
+  fiscalYears: (orgId: string) => [...tenantKeys.finance(orgId), 'fiscal-years'] as const,
   journals: (orgId: string, filters: object) =>
-    ['org', orgId, 'finance', 'journals', filters] as const,
-  journal: (orgId: string, id: string) => ['org', orgId, 'finance', 'journal', id] as const,
+    [...tenantKeys.finance(orgId), 'journals', filters] as const,
+  journal: (orgId: string, id: string) => [...tenantKeys.finance(orgId), 'journal', id] as const,
   trialBalance: (orgId: string, params: object) =>
-    ['org', orgId, 'finance', 'trial-balance', params] as const,
-  ledger: (orgId: string, params: object) => ['org', orgId, 'finance', 'ledger', params] as const,
+    [...tenantKeys.finance(orgId), 'trial-balance', params] as const,
+  ledger: (orgId: string, params: object) =>
+    [...tenantKeys.finance(orgId), 'ledger', params] as const,
 };
 
-/** Money moves touch bookings (schedule rows), finance and the audit log. */
-function useInvalidateFinance(orgId: string) {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all(
-      [financeKeys.all(orgId), ['org', orgId, 'bookings'], ['org', orgId, 'audit-logs']].map(
-        (queryKey) => queryClient.invalidateQueries({ queryKey }),
-      ),
-    );
+/** Money moves touch finance, bookings (schedule rows), the dashboard and the audit log. */
+function useFinanceMutation<TVars, TData>(
+  orgId: string,
+  mutationFn: (vars: TVars) => Promise<TData>,
+) {
+  return useApiMutation({
+    mutationFn,
+    invalidates: [
+      tenantKeys.finance(orgId),
+      tenantKeys.bookings(orgId),
+      tenantKeys.dashboard(orgId),
+      tenantKeys.auditLogs(orgId),
+    ],
+  });
 }
 
 type Page<T> = { data: T[]; meta: CursorPageMeta };
@@ -140,32 +147,26 @@ export function useInvoice(orgId: string, id: string, enabled = true) {
 }
 
 export function useCreateInvoice(orgId: string) {
-  const invalidate = useInvalidateFinance(orgId);
-  return useMutation({
-    mutationFn: (input: InvoiceCreateInput) =>
-      apiData<InvoiceDto>(`${FINANCE}/invoices`, {
-        method: 'POST',
-        body: input,
-        organizationId: orgId,
-      }),
-    onSuccess: invalidate,
-  });
+  return useFinanceMutation(orgId, (input: InvoiceCreateInput) =>
+    apiData<InvoiceDto>(`${FINANCE}/invoices`, {
+      method: 'POST',
+      body: input,
+      organizationId: orgId,
+    }),
+  );
 }
 
 type InvoiceAction =
   { kind: 'issue'; input: InvoiceIssueInput } | { kind: 'cancel'; input: InvoiceCancelInput };
 
 export function useInvoiceAction(orgId: string) {
-  const invalidate = useInvalidateFinance(orgId);
-  return useMutation({
-    mutationFn: (vars: { invoiceId: string } & InvoiceAction) =>
-      apiData<InvoiceDto>(`${FINANCE}/invoices/${vars.invoiceId}/${vars.kind}`, {
-        method: 'POST',
-        body: vars.input,
-        organizationId: orgId,
-      }),
-    onSuccess: invalidate,
-  });
+  return useFinanceMutation(orgId, (vars: { invoiceId: string } & InvoiceAction) =>
+    apiData<InvoiceDto>(`${FINANCE}/invoices/${vars.invoiceId}/${vars.kind}`, {
+      method: 'POST',
+      body: vars.input,
+      organizationId: orgId,
+    }),
+  );
 }
 
 // ─── Payments ────────────────────────────────────────────────────────────────────
@@ -213,17 +214,14 @@ export function usePayment(orgId: string, id: string, enabled = true) {
  * answers 200 with the original payment).
  */
 export function useRecordPayment(orgId: string) {
-  const invalidate = useInvalidateFinance(orgId);
-  return useMutation({
-    mutationFn: (vars: { idempotencyKey: string; input: PaymentRecordInput }) =>
-      apiData<PaymentDto>(`${FINANCE}/payments`, {
-        method: 'POST',
-        body: vars.input,
-        organizationId: orgId,
-        headers: { [IDEMPOTENCY_KEY_HEADER]: vars.idempotencyKey },
-      }),
-    onSuccess: invalidate,
-  });
+  return useFinanceMutation(orgId, (vars: { idempotencyKey: string; input: PaymentRecordInput }) =>
+    apiData<PaymentDto>(`${FINANCE}/payments`, {
+      method: 'POST',
+      body: vars.input,
+      organizationId: orgId,
+      headers: { [IDEMPOTENCY_KEY_HEADER]: vars.idempotencyKey },
+    }),
+  );
 }
 
 type PaymentAction =
@@ -232,16 +230,13 @@ type PaymentAction =
   | { kind: 'reverse'; input: PaymentReverseInput };
 
 export function usePaymentAction(orgId: string) {
-  const invalidate = useInvalidateFinance(orgId);
-  return useMutation({
-    mutationFn: (vars: { paymentId: string } & PaymentAction) =>
-      apiData<PaymentDto>(`${FINANCE}/payments/${vars.paymentId}/${vars.kind}`, {
-        method: 'POST',
-        body: vars.input,
-        organizationId: orgId,
-      }),
-    onSuccess: invalidate,
-  });
+  return useFinanceMutation(orgId, (vars: { paymentId: string } & PaymentAction) =>
+    apiData<PaymentDto>(`${FINANCE}/payments/${vars.paymentId}/${vars.kind}`, {
+      method: 'POST',
+      body: vars.input,
+      organizationId: orgId,
+    }),
+  );
 }
 
 export function useBookingStatement(orgId: string, bookingId: string, enabled = true) {
@@ -279,9 +274,9 @@ export function useAccounts(orgId: string, enabled = true) {
 }
 
 export function useSaveAccount(orgId: string) {
-  const invalidate = useInvalidateFinance(orgId);
-  return useMutation({
-    mutationFn: (
+  return useFinanceMutation(
+    orgId,
+    (
       vars:
         { accountId: null; input: AccountInput } | { accountId: string; input: AccountUpdateInput },
     ) =>
@@ -296,8 +291,7 @@ export function useSaveAccount(orgId: string) {
             body: vars.input,
             organizationId: orgId,
           }),
-    onSuccess: invalidate,
-  });
+  );
 }
 
 export function useFiscalYears(orgId: string, enabled = true) {
@@ -310,16 +304,13 @@ export function useFiscalYears(orgId: string, enabled = true) {
 }
 
 export function useCloseFiscalYear(orgId: string) {
-  const invalidate = useInvalidateFinance(orgId);
-  return useMutation({
-    mutationFn: (fiscalYearId: string) =>
-      apiData<FiscalYearDto>(`${FINANCE}/fiscal-years/${fiscalYearId}/close`, {
-        method: 'POST',
-        body: {},
-        organizationId: orgId,
-      }),
-    onSuccess: invalidate,
-  });
+  return useFinanceMutation(orgId, (fiscalYearId: string) =>
+    apiData<FiscalYearDto>(`${FINANCE}/fiscal-years/${fiscalYearId}/close`, {
+      method: 'POST',
+      body: {},
+      organizationId: orgId,
+    }),
+  );
 }
 
 export interface JournalFilters {
@@ -360,9 +351,9 @@ export function useJournal(orgId: string, id: string, enabled = true) {
 }
 
 export function useSaveJournal(orgId: string) {
-  const invalidate = useInvalidateFinance(orgId);
-  return useMutation({
-    mutationFn: (
+  return useFinanceMutation(
+    orgId,
+    (
       vars:
         | { journalId: null; input: JournalDraftInput }
         | { journalId: string; input: JournalDraftUpdateInput },
@@ -378,24 +369,20 @@ export function useSaveJournal(orgId: string) {
             body: vars.input,
             organizationId: orgId,
           }),
-    onSuccess: invalidate,
-  });
+  );
 }
 
 type JournalAction =
   { kind: 'post'; input: { version: number } } | { kind: 'reverse'; input: JournalReverseInput };
 
 export function useJournalAction(orgId: string) {
-  const invalidate = useInvalidateFinance(orgId);
-  return useMutation({
-    mutationFn: (vars: { journalId: string } & JournalAction) =>
-      apiData<JournalEntryDto>(`${FINANCE}/journals/${vars.journalId}/${vars.kind}`, {
-        method: 'POST',
-        body: vars.input,
-        organizationId: orgId,
-      }),
-    onSuccess: invalidate,
-  });
+  return useFinanceMutation(orgId, (vars: { journalId: string } & JournalAction) =>
+    apiData<JournalEntryDto>(`${FINANCE}/journals/${vars.journalId}/${vars.kind}`, {
+      method: 'POST',
+      body: vars.input,
+      organizationId: orgId,
+    }),
+  );
 }
 
 export function useTrialBalance(orgId: string, asOf: string | undefined, enabled = true) {
@@ -442,8 +429,7 @@ export const financePdfPath = {
 
 /** Emails the receipt PDF (to the customer's email on file unless `to` is given). */
 export function useEmailReceipt(orgId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (vars: { paymentId: string; input: ReceiptEmailInput }) =>
       apiRequest<void>(`${FINANCE}/payments/${vars.paymentId}/receipt/email`, {
         method: 'POST',
@@ -451,6 +437,6 @@ export function useEmailReceipt(orgId: string) {
         organizationId: orgId,
       }),
     // Only the audit log changes (the receipt print is recorded there).
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['org', orgId, 'audit-logs'] }),
+    invalidates: [tenantKeys.auditLogs(orgId)],
   });
 }

@@ -7,6 +7,7 @@ import {
   type OrganizationAccessDeps,
 } from '../authz/organization-access.js';
 import type { AuthenticatedUser } from '../../types/context.js';
+import { toImpersonationDto } from '../impersonation/impersonation-context.js';
 import type { OrganizationsService } from '../organizations/organizations.service.js';
 
 export function createMeService(
@@ -57,6 +58,7 @@ export function createMeService(
         projectPermissions: Object.fromEntries(
           [...tenant.projectPermissions].map(([projectId, keys]) => [projectId, [...keys].sort()]),
         ),
+        impersonation: tenant.impersonation ? toImpersonationDto(tenant.impersonation) : null,
       };
     },
 

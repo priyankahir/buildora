@@ -1,6 +1,7 @@
 import * as yup from 'yup';
 import type { ProjectGrantDto } from './projects.js';
 import type { PermissionKey } from './permissions.js';
+import { uuidString } from './validation.js';
 
 /** URL slugs that could collide with app routes or look official. */
 export const RESERVED_SLUGS = new Set([
@@ -137,7 +138,33 @@ export interface OrganizationContextDto {
   permissions: PermissionKey[];
   /** Extra permissions that apply only inside specific projects (project-scoped roles). */
   projectPermissions: Record<string, PermissionKey[]>;
+  /**
+   * Set while an owner is viewing this workspace as another member: memberId, roles and
+   * permissions above are then THAT member's, and every change is refused (read-only).
+   */
+  impersonation: ImpersonationDto | null;
 }
+
+/** An owner's read-only 'View as member' session (at most 30 minutes, audited). */
+export interface ImpersonationDto {
+  id: string;
+  /** The owner who is viewing. */
+  actorMemberId: string;
+  actorName: string;
+  /** The member being viewed as. */
+  targetMemberId: string;
+  targetName: string;
+  startedAt: string;
+  expiresAt: string;
+}
+
+/** Longest 'View as member' session; it ends by itself after this. */
+export const IMPERSONATION_MAX_MINUTES = 30;
+
+/** POST /organization/impersonation */
+export const startImpersonationSchema = yup.object({
+  memberId: uuidString().required(),
+});
 
 export interface MemberDto {
   id: string;

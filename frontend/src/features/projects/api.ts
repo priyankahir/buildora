@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type {
   BuildingDto,
   BuildingInput,
@@ -20,20 +20,22 @@ import type {
   UnitUpdateInput,
 } from '@buildora/shared';
 import { apiData, apiRequest } from '@/lib/api-client';
+import { tenantKeys, useApiMutation } from '@/lib/query';
 
 /** Every key starts with ['org', orgId] so switching organizations drops them all. */
 export const projectKeys = {
-  all: (orgId: string) => ['org', orgId, 'projects'] as const,
-  list: (orgId: string, filters: object) => ['org', orgId, 'projects', 'list', filters] as const,
-  detail: (orgId: string, projectId: string) => ['org', orgId, 'projects', projectId] as const,
+  all: tenantKeys.projects,
+  list: (orgId: string, filters: object) =>
+    [...tenantKeys.projects(orgId), 'list', filters] as const,
+  detail: (orgId: string, projectId: string) => [...tenantKeys.projects(orgId), projectId] as const,
   buildings: (orgId: string, projectId: string) =>
-    ['org', orgId, 'projects', projectId, 'buildings'] as const,
+    [...tenantKeys.projects(orgId), projectId, 'buildings'] as const,
   inventory: (orgId: string, projectId: string, buildingId: string) =>
-    ['org', orgId, 'projects', projectId, 'inventory', buildingId] as const,
+    [...tenantKeys.projects(orgId), projectId, 'inventory', buildingId] as const,
   units: (orgId: string, projectId: string, filters: object) =>
-    ['org', orgId, 'projects', projectId, 'units', filters] as const,
+    [...tenantKeys.projects(orgId), projectId, 'units', filters] as const,
   unit: (orgId: string, projectId: string, unitId: string) =>
-    ['org', orgId, 'projects', projectId, 'unit', unitId] as const,
+    [...tenantKeys.projects(orgId), projectId, 'unit', unitId] as const,
 };
 
 export interface ProjectFilters {
@@ -61,12 +63,15 @@ export function useProject(orgId: string, projectId: string) {
   });
 }
 
-/** After any project/inventory change, refresh everything about projects in this org. */
-function useProjectMutation<TVars, TResult>(orgId: string, fn: (vars: TVars) => Promise<TResult>) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: projectKeys.all(orgId) }),
+/** After any project/inventory change, refresh projects, units and the dashboard. */
+function useProjectMutation<TVars, TResult>(
+  orgId: string,
+  mutationFn: (vars: TVars) => Promise<TResult>,
+) {
+  return useApiMutation({
+    mutationFn,
+    invalidates: [projectKeys.all(orgId)],
+    alsoInvalidates: [tenantKeys.dashboard(orgId)],
   });
 }
 

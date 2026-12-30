@@ -1,6 +1,7 @@
 'use client';
 
-import { MailPlus, MoreHorizontal, UserPlus, Users } from 'lucide-react';
+import { Eye, MailPlus, MoreHorizontal, UserPlus, Users } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { InvitationDto, MemberDto, RoleDto } from '@buildora/shared';
@@ -29,6 +30,8 @@ import {
   useRoles,
   useSetMemberStatus,
 } from '@/features/organizations/api';
+import { workspaceHref } from '@/components/layout/navigation';
+import { useStartImpersonation } from '@/features/impersonation/api';
 import { useCan, useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
@@ -117,6 +120,8 @@ export function MembersSettings() {
   const canManage = useCan('org.member.manage');
   const canInvite = useCan('org.member.invite');
   const canView = useCan('org.member.view');
+  const canViewAs = useCan('org.member.impersonate');
+  const router = useRouter();
 
   const members = useAllMembers(orgId, canView);
   const roles = useRoles(orgId);
@@ -124,11 +129,13 @@ export function MembersSettings() {
   const setStatus = useSetMemberStatus(orgId);
   const remove = useRemoveMember(orgId);
   const revokeInvitation = useRevokeInvitation(orgId);
+  const startViewAs = useStartImpersonation(orgId);
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [editing, setEditing] = useState<MemberDto | null>(null);
   const [projectAccess, setProjectAccess] = useState<MemberDto | null>(null);
   const [removing, setRemoving] = useState<MemberDto | null>(null);
+  const [viewingAs, setViewingAs] = useState<MemberDto | null>(null);
   const [revoking, setRevoking] = useState<InvitationDto | null>(null);
   const [search, setSearch] = useState('');
   const [statuses, setStatuses] = useState<string[]>([]);
@@ -198,6 +205,12 @@ export function MembersSettings() {
                       >
                         {member.status === 'SUSPENDED' ? 'Reactivate' : 'Suspend'}
                       </DropdownMenuItem>
+                      {canViewAs && member.status === 'ACTIVE' ? (
+                        <DropdownMenuItem onSelect={() => setViewingAs(member)}>
+                          <Eye aria-hidden />
+                          View as {member.fullName.split(' ')[0]}
+                        </DropdownMenuItem>
+                      ) : null}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(member)}>
                         Remove from organization
@@ -209,7 +222,7 @@ export function MembersSettings() {
             }),
           ])
         : baseColumns,
-    [canManage, memberId, setStatusMutate],
+    [canManage, canViewAs, memberId, setStatusMutate],
   );
 
   const invitationColumns = useMemo(
@@ -353,6 +366,33 @@ export function MembersSettings() {
           try {
             await remove.mutateAsync(removing.id);
             toast.success('Member removed');
+          } catch (e) {
+            toast.error(errorMessage(e));
+            throw e;
+          }
+        }}
+      />
+      <ConfirmationDialog
+        open={viewingAs !== null}
+        onOpenChange={(open) => {
+          if (!open) setViewingAs(null);
+        }}
+        title={`View Buildora as ${viewingAs?.fullName ?? 'this member'}?`}
+        description={
+          <ul className="list-disc space-y-1 pl-5">
+            <li>You see exactly the screens and records their roles allow.</li>
+            <li>It is read-only: nothing can be changed while you view as them.</li>
+            <li>It ends when you stop, or after 30 minutes at the latest.</li>
+            <li>They get an email, and it is recorded in the audit log.</li>
+          </ul>
+        }
+        confirmLabel="Start viewing"
+        onConfirm={async () => {
+          if (!viewingAs) return;
+          try {
+            await startViewAs.mutateAsync(viewingAs.id);
+            setViewingAs(null);
+            router.push(workspaceHref(context.organization.slug, '/dashboard'));
           } catch (e) {
             toast.error(errorMessage(e));
             throw e;

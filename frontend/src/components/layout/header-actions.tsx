@@ -1,7 +1,8 @@
 'use client';
 
-import { Bell, LogOut, Plus, UserRound } from 'lucide-react';
+import { Bell, LogOut, Monitor, Moon, Plus, Sun, UserRound } from 'lucide-react';
 import Link from 'next/link';
+import { useTheme } from 'next-themes';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,6 +11,8 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -57,7 +60,7 @@ export function NotificationsButton({ unread = 0 }: { unread?: number }) {
         <Button variant="ghost" size="icon" aria-label={label} className="relative">
           <Bell aria-hidden />
           {unread > 0 ? (
-            <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white ring-2 ring-card">
+            <span className="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-destructive-foreground ring-2 ring-card">
               {unread > 9 ? '9+' : unread}
             </span>
           ) : null}
@@ -72,6 +75,37 @@ export function NotificationsButton({ unread = 0 }: { unread?: number }) {
         />
       </PopoverContent>
     </Popover>
+  );
+}
+
+const THEMES = [
+  { value: 'light', label: 'Light', icon: Sun },
+  { value: 'dark', label: 'Dark', icon: Moon },
+  { value: 'system', label: 'Device setting', icon: Monitor },
+] as const;
+
+/** Light, dark or follow the device; remembered in this browser (next-themes). */
+function ThemeChoice() {
+  const { theme, setTheme } = useTheme();
+  return (
+    <>
+      <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+        Theme
+      </DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={theme ?? 'system'} onValueChange={setTheme}>
+        {THEMES.map(({ value, label, icon: Icon }) => (
+          <DropdownMenuRadioItem
+            key={value}
+            value={value}
+            // Keep the menu open so the change can be seen and undone.
+            onSelect={(event) => event.preventDefault()}
+          >
+            <Icon aria-hidden className="text-muted-foreground" />
+            {label}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
   );
 }
 
@@ -125,6 +159,8 @@ export function UserMenu({ onSignOut }: { onSignOut?: () => void }) {
             My profile
           </Link>
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <ThemeChoice />
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!onSignOut} onSelect={onSignOut}>
           <LogOut aria-hidden />

@@ -319,6 +319,21 @@ lines otherwise. Errors are the usual JSON envelope.
 `OrganizationDto` and `MyOrganizationDto` carry `isSample`. Audit actions:
 `organization.sample_created`, `organization.sample_closed`.
 
+### Added after Phase 6.6 (View as another member)
+
+| Endpoint | Permission | Notes |
+| --- | --- | --- |
+| `POST /organization/impersonation` | `org.member.impersonate` (Owner only) + MFA on the account | Body `{ memberId }`. 201 `{ data: ImpersonationDto }`. Starts a read-only session of at most 30 minutes, bound to the caller's sign-in session; an open session of this owner is ended first (`REPLACED`). Refused: no MFA (`MFA_REQUIRED`), yourself or an inactive member (422 `INVALID_STATE`), another Owner (403), a member of another organization (404). The member gets an email. Audited `member.impersonation_started` |
+| `DELETE /organization/impersonation` | any active member | 204. Ends the caller's open session (`STOPPED`). Audited `member.impersonation_ended` as the owner |
+
+While a session is open, every tenant request of that owner (same sign-in session, same
+organization) runs with the member's roles, permissions and project scopes, and every unsafe
+request except `DELETE /organization/impersonation` answers 403 `IMPERSONATION_READ_ONLY`.
+`GET /me/organizations/:id/context` then returns the member's context with
+`impersonation: { id, actorMemberId, actorName, targetMemberId, targetName, startedAt, expiresAt }`
+(otherwise `null`). Expired sessions, and sessions whose member was suspended or became an Owner,
+end on the next request (`EXPIRED` / `MEMBER_UNAVAILABLE`, system audit).
+
 ## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |

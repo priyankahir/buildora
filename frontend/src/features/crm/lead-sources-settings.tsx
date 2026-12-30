@@ -19,7 +19,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCan, useWorkspace } from '@/features/workspace/workspace-context';
-import { useCreateLeadSource, useLeadSources, useUpdateLeadSource } from './api';
+import {
+  useCreateLeadSource,
+  useLeadSources,
+  useSaveLeadSources,
+  useUpdateLeadSource,
+} from './api';
 import { applyFormError, errorText } from './errors';
 
 const EMPTY: LeadSourceDto[] = [];
@@ -104,31 +109,28 @@ export function LeadSourcesSettings() {
   const orgId = context.organization.id;
   const canManage = useCan('crm.settings.manage');
   const sources = useLeadSources(orgId);
-  const update = useUpdateLeadSource(orgId);
+  const saveMany = useSaveLeadSources(orgId);
+  const saving = saveMany.isPending;
   const [dialog, setDialog] = useState<{ source: LeadSourceDto | null } | null>(null);
-  const [saving, setSaving] = useState(false);
   const list = ordered(sources.data ?? EMPTY);
   const nextOrder = Math.min(1000, list.reduce((max, s) => Math.max(max, s.sortOrder), 0) + 1);
 
   const save = async (changes: { source: LeadSourceDto; patch: Partial<LeadSourceDto> }[]) => {
-    setSaving(true);
     try {
-      for (const { source, patch } of changes) {
-        await update.mutateAsync({
+      await saveMany.mutateAsync(
+        changes.map(({ source, patch }) => ({
           sourceId: source.id,
           input: {
             name: patch.name ?? source.name,
             isActive: patch.isActive ?? source.isActive,
             sortOrder: patch.sortOrder ?? source.sortOrder,
           },
-        });
-      }
+        })),
+      );
       return true;
     } catch (e) {
       toast.error(errorText(e, 'Could not save the change.'));
       return false;
-    } finally {
-      setSaving(false);
     }
   };
 

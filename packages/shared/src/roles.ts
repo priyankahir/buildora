@@ -66,7 +66,10 @@ export const SYSTEM_ROLE_TEMPLATES: readonly SystemRoleTemplate[] = [
     key: 'ADMIN',
     name: 'Admin',
     description: 'Manages everything except billing and ownership.',
-    permissions: ALL_PERMISSION_KEYS.filter((k) => k !== 'org.billing.manage'),
+    // Billing and 'View as member' stay with the Owner.
+    permissions: ALL_PERMISSION_KEYS.filter(
+      (k) => k !== 'org.billing.manage' && k !== 'org.member.impersonate',
+    ),
   },
   {
     key: 'PROJECT_MANAGER',

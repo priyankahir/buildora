@@ -45,6 +45,11 @@ export const PERMISSIONS = {
   'org.member.view': p('organization', 'View organization members'),
   'org.member.invite': p('organization', 'Invite people to the organization', true),
   'org.member.manage': p('organization', 'Change, suspend or remove members', true),
+  'org.member.impersonate': p(
+    'organization',
+    'View the app as another member (read-only, 30 minutes, audited)',
+    true,
+  ),
   'org.role.view': p('organization', 'View roles and their permissions'),
   'org.role.manage': p('organization', 'Create and edit roles', true),
   'org.audit.view': p('organization', 'View the audit log', true),

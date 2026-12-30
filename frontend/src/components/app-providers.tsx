@@ -1,6 +1,7 @@
 'use client';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ThemeProvider } from 'next-themes';
 import { useEffect, useState, type ReactNode } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ApiError } from '@/lib/api-client';
@@ -22,16 +23,30 @@ function createQueryClient() {
   });
 }
 
-/** App-wide client providers: server state (TanStack Query), tooltips, UI preferences. */
-export function AppProviders({ children }: { children: ReactNode }) {
+/**
+ * App-wide client providers: theme, server state (TanStack Query), tooltips, UI
+ * preferences. The theme (light, dark or the device setting) is stored in the browser by
+ * next-themes; its small inline script runs before the page paints (no white flash) and
+ * carries this request's CSP nonce.
+ */
+export function AppProviders({ nonce, children }: { nonce?: string; children: ReactNode }) {
   const [queryClient] = useState(createQueryClient);
   useEffect(() => {
     // Load saved UI preferences after the first render (avoids hydration mismatch).
     void useUiPreferences.persist.rehydrate();
   }, []);
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
-    </QueryClientProvider>
+    <ThemeProvider
+      attribute="class"
+      storageKey="buildora-theme"
+      defaultTheme="system"
+      enableSystem
+      disableTransitionOnChange
+      {...(nonce ? { nonce } : {})}
+    >
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }

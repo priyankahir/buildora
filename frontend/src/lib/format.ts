@@ -63,6 +63,21 @@ export function formatDate(
   }).format(date);
 }
 
+/** Time of day, e.g. "3:40 pm" (organization time zone by default). */
+export function formatTime(
+  iso: string | null | undefined,
+  options: { timeZone?: string } = {},
+): string {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat(DEFAULT_LOCALE, {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: options.timeZone ?? DEFAULT_TIME_ZONE,
+  }).format(date);
+}
+
 /** "ON_HOLD" → "On hold" */
 export function humanize(value: string): string {
   const words = value.replaceAll('_', ' ').toLowerCase();

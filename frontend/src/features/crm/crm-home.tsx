@@ -3,13 +3,14 @@
 import { Plus, Settings2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState } from 'react';
 import { OPEN_LEAD_STATUSES, type LeadStatus } from '@buildora/shared';
 import { workspaceHref } from '@/components/layout/navigation';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/states';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Select,
   SelectContent,
@@ -29,7 +30,7 @@ import { LeadsTab } from './leads-tab';
 import { useCanViewCrm, useCrmAccess } from './permissions';
 import { PipelineSummary, type SummaryCard } from './pipeline-summary';
 import { SiteVisitsTab, type SiteVisitView } from './site-visits-tab';
-import { CRM_TABS, type CrmTab } from './tabs';
+import type { CrmTab } from './tabs';
 
 const ALL_PROJECTS = 'all';
 
@@ -116,11 +117,6 @@ export function CrmHome({
   const [visitView, setVisitView] = useState<SiteVisitView>({ view: 'upcoming', status: [] });
   const [creating, setCreating] = useState(startCreating && canCreate);
   const createdRef = useRef(false);
-  const tabRefs = useRef<Record<CrmTab, HTMLButtonElement | null>>({
-    leads: null,
-    'follow-ups': null,
-    'site-visits': null,
-  });
 
   const summary = useLeadSummary(orgId, projectId, canView);
 
@@ -179,21 +175,6 @@ export function CrmHome({
     { id: 'site-visits', label: 'Site visits', count: summary.data?.upcomingSiteVisits ?? 0 },
   ];
 
-  // Arrow keys move between tabs (WAI-ARIA tabs pattern).
-  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const index = CRM_TABS.indexOf(tab);
-    let next: CrmTab | undefined;
-    if (event.key === 'ArrowRight') next = CRM_TABS[(index + 1) % CRM_TABS.length];
-    else if (event.key === 'ArrowLeft')
-      next = CRM_TABS[(index - 1 + CRM_TABS.length) % CRM_TABS.length];
-    else if (event.key === 'Home') next = CRM_TABS[0];
-    else if (event.key === 'End') next = CRM_TABS[CRM_TABS.length - 1];
-    if (!next) return;
-    event.preventDefault();
-    setTab(next);
-    tabRefs.current[next]?.focus();
-  };
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -243,36 +224,15 @@ export function CrmHome({
         />
       </div>
 
-      <div>
-        <div
-          role="tablist"
-          aria-label="CRM sections"
-          className="scrollbar-none -mx-1 mb-4 flex gap-1 overflow-x-auto border-b px-1"
-        >
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          setTab(value as CrmTab);
+        }}
+      >
+        <TabsList aria-label="CRM sections">
           {tabs.map((t) => (
-            <button
-              key={t.id}
-              ref={(el) => {
-                tabRefs.current[t.id] = el;
-              }}
-              id={`crm-tab-${t.id}`}
-              type="button"
-              role="tab"
-              aria-selected={tab === t.id}
-              // Only the selected tab's panel exists in the page.
-              aria-controls={tab === t.id ? `crm-panel-${t.id}` : undefined}
-              tabIndex={tab === t.id ? 0 : -1}
-              onClick={() => {
-                setTab(t.id);
-              }}
-              onKeyDown={onTabKeyDown}
-              className={cn(
-                '-mb-px inline-flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-3 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset',
-                tab === t.id
-                  ? 'border-primary text-foreground'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
-              )}
-            >
+            <TabsTrigger key={t.id} value={t.id}>
               {t.label}
               {t.count ? (
                 <Badge
@@ -286,34 +246,35 @@ export function CrmHome({
                   <span className="sr-only">{t.urgent ? ' due, some overdue' : ''}</span>
                 </Badge>
               ) : null}
-            </button>
+            </TabsTrigger>
           ))}
-        </div>
-        <div role="tabpanel" id={`crm-panel-${tab}`} aria-labelledby={`crm-tab-${tab}`}>
-          {tab === 'leads' ? (
-            <LeadsTab
-              filters={filters}
-              projectId={projectId}
-              onFiltersChange={setFilters}
-              onCreate={
-                canCreate
-                  ? () => {
-                      setCreating(true);
-                    }
-                  : null
-              }
-            />
-          ) : tab === 'follow-ups' ? (
-            <FollowUpsTab
-              filters={followUpFilters}
-              onFiltersChange={setFollowUpFilters}
-              projectScoped={projectId !== null}
-            />
-          ) : (
-            <SiteVisitsTab view={visitView} onViewChange={setVisitView} projectId={projectId} />
-          )}
-        </div>
-      </div>
+        </TabsList>
+        {/* A minimum height keeps the page from collapsing while a tab loads. */}
+        <TabsContent value="leads" className="min-h-96">
+          <LeadsTab
+            filters={filters}
+            projectId={projectId}
+            onFiltersChange={setFilters}
+            onCreate={
+              canCreate
+                ? () => {
+                    setCreating(true);
+                  }
+                : null
+            }
+          />
+        </TabsContent>
+        <TabsContent value="follow-ups" className="min-h-96">
+          <FollowUpsTab
+            filters={followUpFilters}
+            onFiltersChange={setFollowUpFilters}
+            projectScoped={projectId !== null}
+          />
+        </TabsContent>
+        <TabsContent value="site-visits" className="min-h-96">
+          <SiteVisitsTab view={visitView} onViewChange={setVisitView} projectId={projectId} />
+        </TabsContent>
+      </Tabs>
 
       <LeadFormDialog
         open={creating}

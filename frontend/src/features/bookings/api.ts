@@ -3,7 +3,6 @@
 import {
   keepPreviousData,
   useInfiniteQuery,
-  useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -26,34 +25,36 @@ import type {
   PaymentPlanUpdateInput,
 } from '@buildora/shared';
 import { apiData, apiRequest } from '@/lib/api-client';
+import { tenantKeys, useApiMutation } from '@/lib/query';
 
 const BOOKINGS = '/organization/bookings';
 const PLANS = '/organization/payment-plans';
 
 /** Every key starts with ['org', orgId] so switching organizations drops them all. */
 export const bookingKeys = {
-  all: (orgId: string) => ['org', orgId, 'bookings'] as const,
-  list: (orgId: string, filters: object) => ['org', orgId, 'bookings', 'list', filters] as const,
+  all: tenantKeys.bookings,
+  list: (orgId: string, filters: object) =>
+    [...tenantKeys.bookings(orgId), 'list', filters] as const,
   detail: (orgId: string, bookingId: string) =>
-    ['org', orgId, 'bookings', 'detail', bookingId] as const,
+    [...tenantKeys.bookings(orgId), 'detail', bookingId] as const,
   quote: (orgId: string, bookingId: string, params: object) =>
-    ['org', orgId, 'bookings', 'quote', bookingId, params] as const,
-  plans: (orgId: string) => ['org', orgId, 'payment-plans'] as const,
+    [...tenantKeys.bookings(orgId), 'quote', bookingId, params] as const,
+  plans: tenantKeys.paymentPlans,
   planList: (orgId: string, filters: object) =>
-    ['org', orgId, 'payment-plans', 'list', filters] as const,
+    [...tenantKeys.paymentPlans(orgId), 'list', filters] as const,
 };
 
-/** Booking changes move units, leads, customers and the audit log too. */
-const affected = (orgId: string) =>
-  [
-    bookingKeys.all(orgId),
-    ['org', orgId, 'projects'],
-    ['org', orgId, 'crm'],
-    ['org', orgId, 'customers'],
-    ['org', orgId, 'audit-logs'],
-    // Cancelling settles demands and posts journal entries (finance hooks).
-    ['org', orgId, 'finance'],
-  ] as const;
+/** Booking changes move units, leads, customers, the dashboard and the audit log too. */
+const affected = (orgId: string) => [
+  tenantKeys.bookings(orgId),
+  tenantKeys.projects(orgId),
+  tenantKeys.crm(orgId),
+  tenantKeys.customers(orgId),
+  tenantKeys.dashboard(orgId),
+  tenantKeys.auditLogs(orgId),
+  // Cancelling settles demands and posts journal entries (finance hooks).
+  tenantKeys.finance(orgId),
+];
 
 export interface BookingFilters {
   projectId?: string | undefined;
@@ -148,16 +149,11 @@ export function useBookingQuote(
   });
 }
 
-function useBookingMutation<TVars>(orgId: string, fn: (vars: TVars) => Promise<BookingDto>) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: async () => {
-      await Promise.all(
-        affected(orgId).map((queryKey) => queryClient.invalidateQueries({ queryKey })),
-      );
-    },
-  });
+function useBookingMutation<TVars>(
+  orgId: string,
+  mutationFn: (vars: TVars) => Promise<BookingDto>,
+) {
+  return useApiMutation({ mutationFn, invalidates: affected(orgId) });
 }
 
 export function useHoldUnit(orgId: string) {
@@ -215,16 +211,13 @@ export function usePaymentPlans(
   });
 }
 
-function usePlanMutation<TVars>(orgId: string, fn: (vars: TVars) => Promise<PaymentPlanDto>) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: bookingKeys.plans(orgId) }),
-        queryClient.invalidateQueries({ queryKey: ['org', orgId, 'audit-logs'] }),
-      ]);
-    },
+function usePlanMutation<TVars>(
+  orgId: string,
+  mutationFn: (vars: TVars) => Promise<PaymentPlanDto>,
+) {
+  return useApiMutation({
+    mutationFn,
+    invalidates: [bookingKeys.plans(orgId), tenantKeys.auditLogs(orgId)],
   });
 }
 

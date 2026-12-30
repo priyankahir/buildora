@@ -5,6 +5,7 @@ import { withTenant } from '../../database/tenant.js';
 import { AppError } from '../../shared/errors/app-error.js';
 import { requestMeta } from '../../shared/request-meta.js';
 import type { AuthenticatedUser, TenantContext } from '../../types/context.js';
+import { applyImpersonation } from '../impersonation/impersonation-context.js';
 import type { SecurityEventsService } from '../security-events/security-events.service.js';
 import type { AuthzService } from './authz.service.js';
 
@@ -58,7 +59,7 @@ export async function verifyOrganizationAccess(
     );
   }
 
-  return {
+  const context: TenantContext = {
     userId,
     organizationId,
     memberId: check.membership.memberId,
@@ -70,4 +71,6 @@ export async function verifyOrganizationAccess(
     ip: meta.ip,
     userAgent: meta.userAgent,
   };
+  // An owner viewing as a member gets that member's (read-only) context.
+  return applyImpersonation({ prisma, authz }, context, auth);
 }

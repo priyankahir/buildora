@@ -11,6 +11,10 @@ import { getAuth } from './authenticate.js';
 
 export const ORGANIZATION_HEADER = 'x-organization-id';
 
+const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+/** The one change allowed while viewing as a member: stopping it. */
+const STOP_IMPERSONATION = { method: 'DELETE', path: '/impersonation' };
+
 /**
  * Establishes the verified tenant context for every tenant route
  * (docs/TENANT_ISOLATION.md §3.1). The X-Organization-Id header only *selects* a
@@ -27,6 +31,17 @@ export function resolveOrganization(deps: OrganizationAccessDeps): RequestHandle
       );
     }
     req.tenant = await verifyOrganizationAccess(deps, req, organizationId, auth);
+    // Viewing as a member is strictly read-only: refuse every change except stopping.
+    if (
+      req.tenant.impersonation &&
+      UNSAFE_METHODS.has(req.method) &&
+      !(req.method === STOP_IMPERSONATION.method && req.path === STOP_IMPERSONATION.path)
+    ) {
+      throw new AppError(
+        ErrorCode.IMPERSONATION_READ_ONLY,
+        'You are viewing as another member. Stop viewing as them to make changes.',
+      );
+    }
     // Lets requirePermission() record refusals in the security log.
     req.recordSecurityEvent = (event) => deps.securityEvents.record(requestMeta(req), event);
     next();

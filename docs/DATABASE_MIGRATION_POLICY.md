@@ -45,6 +45,8 @@ Status: **Proposed (Phase 0).**
    `journal_entries_balanced` (balanced at COMMIT), with their `buildora_journal_*` functions. Never
    drop, disable or `CREATE OR REPLACE` them with weaker logic; any change needs its own reviewed
    migration and tests proving posted entries still cannot change.
+   The same applies to `impersonation_sessions_one_open_per_actor` (partial unique index) and the
+   `buildora_impersonation_session_guard` trigger from `20261230180000_impersonation_sessions`.
 
 ## 3. CI checks (from Phase 1/2)
 

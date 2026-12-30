@@ -1,12 +1,11 @@
 'use client';
 
 import { FileDown, Loader2 } from 'lucide-react';
-import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
-import { downloadPdf } from './api';
+import { useDownloadPdf } from './api';
 
 /** The API's safe message, or a fallback for network/unknown errors. */
 function apiMessage(e: unknown, fallback: string): string {
@@ -42,12 +41,12 @@ export function PdfButton({
 }: PdfButtonProps) {
   const { context } = useWorkspace();
   const orgId = context.organization.id;
-  const download = useMutation({
-    mutationFn: () => downloadPdf(orgId, path, fallbackName),
-    onError: (e) => {
-      toast.error(errorText(e, 'Could not create the PDF. Please try again.'));
-    },
-  });
+  const download = useDownloadPdf(orgId);
+  const start = () =>
+    download.mutate(
+      { path, fallbackName },
+      { onError: (e) => toast.error(errorText(e, 'Could not create the PDF. Please try again.')) },
+    );
   const Icon = download.isPending ? Loader2 : FileDown;
   return (
     <Button
@@ -58,9 +57,7 @@ export function PdfButton({
       title={iconOnly ? (ariaLabel ?? label) : undefined}
       aria-busy={download.isPending || undefined}
       disabled={download.isPending}
-      onClick={() => {
-        download.mutate();
-      }}
+      onClick={start}
     >
       <Icon aria-hidden className={download.isPending ? 'animate-spin' : undefined} />
       {iconOnly ? null : label}

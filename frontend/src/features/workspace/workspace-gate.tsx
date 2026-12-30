@@ -21,7 +21,9 @@ import {
   SampleBanner,
   useOpenSampleOrganization,
 } from '@/features/organizations/sample-organization';
+import { ImpersonationBanner } from '@/features/impersonation/impersonation-banner';
 import { ApiError } from '@/lib/api-client';
+import { tenantKeys } from '@/lib/query';
 import type { WorkspaceValue } from './workspace-context';
 
 function FullPage({ children }: { children: ReactNode }) {
@@ -143,7 +145,7 @@ export function WorkspaceGate({ slug, children }: { slug: string; children: Reac
 
   const switchOrganization = (org: MyOrganizationDto) => {
     // Drop every cached tenant query before showing another organization.
-    queryClient.removeQueries({ queryKey: ['org'] });
+    queryClient.removeQueries({ queryKey: tenantKeys.everything });
     router.push(workspaceHref(org.slug, '/dashboard'));
   };
 
@@ -156,6 +158,7 @@ export function WorkspaceGate({ slug, children }: { slug: string; children: Reac
         logout.mutate(undefined, { onSettled: () => router.replace('/login?notice=signed-out') });
       }}
     >
+      <ImpersonationBanner />
       <SampleBanner />
       {children}
     </AppShell>

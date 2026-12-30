@@ -188,7 +188,8 @@ frontend/src/
   and charts.
 - **TanStack Query** owns all server state. Query keys always start with the organization id
   (`['org', orgId, 'projects', filters]`), so switching organizations can never show cached
-  data from the previous one. On switch, the whole query cache is cleared.
+  data from the previous one. On switch, the whole query cache is cleared. Writes use
+  `useApiMutation` (`frontend/src/lib/query.ts`); see `DESIGN_SYSTEM.md` §"Data fetching".
 - **Zustand** holds UI-only state. It never holds tokens, permissions-as-authority or
   business data.
 - Permission-aware UI (`<Can permission="booking.confirm">`) uses the permission list returned

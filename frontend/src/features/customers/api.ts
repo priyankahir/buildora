@@ -1,6 +1,6 @@
 'use client';
 
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   normalizeEmail,
   normalizePhone,
@@ -17,21 +17,20 @@ import {
   type KycStatus,
 } from '@buildora/shared';
 import { apiData, apiRequest } from '@/lib/api-client';
+import { tenantKeys, useApiMutation } from '@/lib/query';
 
 const BASE = '/organization/customers';
 
 /** Every key starts with ['org', orgId] so switching organizations drops them all. */
 export const customerKeys = {
-  all: (orgId: string) => ['org', orgId, 'customers'] as const,
-  list: (orgId: string, filters: object) => ['org', orgId, 'customers', 'list', filters] as const,
+  all: tenantKeys.customers,
+  list: (orgId: string, filters: object) =>
+    [...tenantKeys.customers(orgId), 'list', filters] as const,
   detail: (orgId: string, customerId: string) =>
-    ['org', orgId, 'customers', 'detail', customerId] as const,
+    [...tenantKeys.customers(orgId), 'detail', customerId] as const,
   duplicates: (orgId: string, params: object) =>
-    ['org', orgId, 'customers', 'duplicates', params] as const,
+    [...tenantKeys.customers(orgId), 'duplicates', params] as const,
 };
-
-/** Audit entries are written by every customer change (and by each PAN reveal). */
-const auditLogsPrefix = (orgId: string) => ['org', orgId, 'audit-logs'] as const;
 
 export interface CustomerFilters {
   /** Name, customer code, phone or email (sent only from 2 characters). */
@@ -125,17 +124,14 @@ export function useCustomerDuplicates(orgId: string, check: DuplicateCheck, enab
   });
 }
 
-/** After any customer change, refresh everything about customers in this org. */
-function useCustomerMutation<TVars, TResult>(orgId: string, fn: (vars: TVars) => Promise<TResult>) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: customerKeys.all(orgId) }),
-        queryClient.invalidateQueries({ queryKey: auditLogsPrefix(orgId) }),
-      ]);
-    },
+/** After any customer change, refresh everything about customers (and the audit log). */
+function useCustomerMutation<TVars, TResult>(
+  orgId: string,
+  mutationFn: (vars: TVars) => Promise<TResult>,
+) {
+  return useApiMutation({
+    mutationFn,
+    invalidates: [customerKeys.all(orgId), tenantKeys.auditLogs(orgId)],
   });
 }
 
@@ -194,8 +190,7 @@ export function useKycDecision(orgId: string) {
  * Never log the result.
  */
 export function useRevealPan(orgId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (customerId: string) =>
       apiData<CustomerKycRevealDto>(`${BASE}/${customerId}/kyc/reveal`, {
         method: 'POST',
@@ -204,7 +199,8 @@ export function useRevealPan(orgId: string) {
     gcTime: 0,
     // Each attempt is a recorded view: never repeat it automatically.
     retry: false,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: auditLogsPrefix(orgId) }),
+    // Each reveal is recorded in the audit log.
+    invalidates: [tenantKeys.auditLogs(orgId)],
   });
 }
 

@@ -167,6 +167,8 @@ model OrganizationMember {
   documentsUploaded   Document[]               @relation("DocumentUploader")
   documentsDeleted    Document[]               @relation("DocumentDeleter")
   receiptPrints       ReceiptPrint[]           @relation("ReceiptPrinter")
+  impersonationsStarted ImpersonationSession[] @relation("ImpersonationActor")
+  impersonatedIn        ImpersonationSession[] @relation("ImpersonationTarget")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -1477,6 +1479,38 @@ model ReceiptPrint {
   @@index([organizationId, receiptId])
   @@index([organizationId, printedByMemberId])
   @@map("receipt_prints")
+}
+
+// ─── Owner "View as member" sessions (read-only impersonation) ───────────────────
+
+enum ImpersonationEndReason {
+  STOPPED
+  EXPIRED
+  REPLACED
+  MEMBER_UNAVAILABLE
+}
+
+/// An owner viewing the app as another member of the same organization: read-only, at most
+/// 30 minutes, bound to the owner's sign-in session. Rows are a log: only ending is an update.
+model ImpersonationSession {
+  id             String                  @id @default(uuid(7)) @db.Uuid
+  organizationId String                  @map("organization_id") @db.Uuid
+  actorMemberId  String                  @map("actor_member_id") @db.Uuid
+  targetMemberId String                  @map("target_member_id") @db.Uuid
+  /// The owner's sign-in session (user_sessions, a global table: no foreign key across realms).
+  userSessionId  String?                 @map("user_session_id") @db.Uuid
+  startedAt      DateTime                @default(now()) @map("started_at") @db.Timestamptz(3)
+  expiresAt      DateTime                @map("expires_at") @db.Timestamptz(3)
+  endedAt        DateTime?               @map("ended_at") @db.Timestamptz(3)
+  endReason      ImpersonationEndReason? @map("end_reason")
+
+  actor  OrganizationMember @relation("ImpersonationActor", fields: [organizationId, actorMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  target OrganizationMember @relation("ImpersonationTarget", fields: [organizationId, targetMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, actorMemberId])
+  @@index([organizationId, targetMemberId])
+  @@map("impersonation_sessions")
 }
 
 // ─── Security events (append-only; app role may INSERT only) ────────────────────

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   type DocumentCategory,
@@ -12,17 +12,19 @@ import {
   type UploadTicketDto,
 } from '@buildora/shared';
 import { ApiError, apiBlob, apiData, apiRequest, apiSendBlob } from '@/lib/api-client';
+import { invalidateAll, tenantKeys, useApiMutation } from '@/lib/query';
 import { openDownloadUrl, saveBlob } from './files';
 
 const DOCS = '/organization/documents';
 
 /** Every key starts with ['org', orgId] so switching organizations drops them all. */
 export const documentKeys = {
-  all: (orgId: string) => ['org', orgId, 'documents'] as const,
-  list: (orgId: string, filter: DocumentFilter) => ['org', orgId, 'documents', filter] as const,
+  all: tenantKeys.documents,
+  list: (orgId: string, filter: DocumentFilter) =>
+    [...tenantKeys.documents(orgId), filter] as const,
   preview: (orgId: string, documentId: string) =>
-    ['org', orgId, 'documents', 'preview', documentId] as const,
-  profile: (orgId: string) => ['org', orgId, 'profile'] as const,
+    [...tenantKeys.documents(orgId), 'preview', documentId] as const,
+  profile: tenantKeys.profile,
 };
 
 export interface DocumentFilter {
@@ -32,15 +34,11 @@ export interface DocumentFilter {
 }
 
 /** Files change the documents lists, the letterhead (logo) and the audit log. */
-function useInvalidateDocuments(orgId: string) {
-  const queryClient = useQueryClient();
-  return () =>
-    Promise.all(
-      [documentKeys.all(orgId), documentKeys.profile(orgId), ['org', orgId, 'audit-logs']].map(
-        (queryKey) => queryClient.invalidateQueries({ queryKey }),
-      ),
-    );
-}
+const documentsChanged = (orgId: string) => [
+  documentKeys.all(orgId),
+  documentKeys.profile(orgId),
+  tenantKeys.auditLogs(orgId),
+];
 
 export function useDocuments(orgId: string, filter: DocumentFilter, enabled = true) {
   return useQuery({
@@ -104,9 +102,8 @@ export type UploadPhase = 'idle' | 'sending' | 'checking';
  * carrying the server's reason.
  */
 export function useUploadDocument(orgId: string) {
-  const invalidate = useInvalidateDocuments(orgId);
   const [phase, setPhase] = useState<UploadPhase>('idle');
-  const mutation = useMutation({
+  const mutation = useApiMutation({
     mutationFn: async (vars: {
       category: DocumentCategory;
       entityId: string | null;
@@ -145,26 +142,26 @@ export function useUploadDocument(orgId: string) {
       }
       return doc;
     },
-    onSettled: async () => {
+    // Refresh on failure too: a rejected file is listed with its reason.
+    onSettled: async (_doc, _error, _vars, _result, context) => {
       setPhase('idle');
-      await invalidate();
+      await invalidateAll(context.client, documentsChanged(orgId));
     },
   });
   return { ...mutation, phase };
 }
 
 export function useDeleteDocument(orgId: string) {
-  const invalidate = useInvalidateDocuments(orgId);
-  return useMutation({
+  return useApiMutation({
     mutationFn: (documentId: string) =>
       apiRequest<void>(`${DOCS}/${documentId}`, { method: 'DELETE', organizationId: orgId }),
-    onSuccess: invalidate,
+    invalidates: documentsChanged(orgId),
   });
 }
 
 /** Asks for a short-lived signed link, then lets the browser download it. */
 export function useDownloadDocument(orgId: string) {
-  return useMutation({
+  return useApiMutation({
     mutationFn: async (documentId: string) => {
       const link = await apiData<DownloadUrlDto>(`${DOCS}/${documentId}/download-url`, {
         organizationId: orgId,
@@ -189,13 +186,21 @@ export function useDocumentLink(orgId: string, documentId: string | null) {
   });
 }
 
-/** Downloads a generated PDF through the API client and saves it under the server's name. */
-export async function downloadPdf(orgId: string, path: string, fallbackName: string) {
-  const { blob, filename } = await apiBlob(path, {
-    organizationId: orgId,
-    accept: 'application/pdf',
+/**
+ * Downloads a generated PDF through the API client and saves it under the server's name.
+ * Generating a receipt PDF records a print, so the audit log is refreshed.
+ */
+export function useDownloadPdf(orgId: string) {
+  return useApiMutation({
+    mutationFn: async (vars: { path: string; fallbackName: string }) => {
+      const { blob, filename } = await apiBlob(vars.path, {
+        organizationId: orgId,
+        accept: 'application/pdf',
+      });
+      saveBlob(blob, filename ?? vars.fallbackName);
+    },
+    alsoInvalidates: [tenantKeys.auditLogs(orgId)],
   });
-  saveBlob(blob, filename ?? fallbackName);
 }
 
 // ─── Organization letterhead ─────────────────────────────────────────────────────
@@ -210,17 +215,16 @@ export function useOrganizationProfile(orgId: string, enabled = true) {
 }
 
 export function useSaveOrganizationProfile(orgId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (input: OrganizationProfileInput) =>
       apiData<OrganizationProfileDto>('/organization/profile', {
         method: 'PUT',
         body: input,
         organizationId: orgId,
       }),
-    onSuccess: async (saved) => {
+    onSuccess: (saved, _input, queryClient) => {
       queryClient.setQueryData(documentKeys.profile(orgId), saved);
-      await queryClient.invalidateQueries({ queryKey: ['org', orgId, 'audit-logs'] });
     },
+    invalidates: [tenantKeys.auditLogs(orgId)],
   });
 }

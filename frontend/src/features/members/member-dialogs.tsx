@@ -12,12 +12,15 @@ import {
 import { FormDialog } from '@/components/shared/form/form-dialog';
 import { FieldShell, TextField } from '@/components/shared/form/form-fields';
 import { applyServerFieldErrors, useYupForm } from '@/components/shared/form/use-yup-form';
-import { Checkbox } from '@/components/ui/checkbox';
+import { MultiSelect } from '@/components/shared/multi-select';
 import { useInviteMember, useSetMemberRoles } from '@/features/organizations/api';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
 
-/** Checkbox list of roles. Roles granting permissions you lack are disabled (the API enforces too). */
+/**
+ * Multi-select of roles (shared MultiSelect). Roles granting permissions you lack are disabled
+ * (the API enforces too); the chosen roles' descriptions are listed under the field.
+ */
 export function RolePicker({
   roles,
   value,
@@ -31,48 +34,52 @@ export function RolePicker({
 }) {
   const { permissions } = useWorkspace();
   const grantable = (role: RoleDto) => role.permissions.every((p) => permissions.has(p));
+  const options = roles.map((role) => ({
+    value: role.id,
+    label: role.name,
+    disabled: !grantable(role) && !value.includes(role.id),
+  }));
+  const someLocked = options.some((o) => o.disabled);
+  const chosen = roles.filter((role) => value.includes(role.id));
   return (
     <FieldShell
       id="roles"
       label="Roles"
       required
       error={error}
-      hint="Members can hold several roles."
+      hint={
+        someLocked
+          ? 'Members can hold several roles. Roles with permissions you do not have are greyed out.'
+          : 'Members can hold several roles.'
+      }
     >
-      <div
+      <MultiSelect
         id="roles"
-        role="group"
         aria-label="Roles"
-        className="grid max-h-64 gap-1 overflow-y-auto rounded-md border p-2"
-      >
-        {roles.map((role) => {
-          const checked = value.includes(role.id);
-          const allowed = grantable(role);
-          return (
-            <label
-              key={role.id}
-              className="flex cursor-pointer items-start gap-2 rounded px-2 py-1.5 hover:bg-accent has-disabled:cursor-not-allowed has-disabled:opacity-50"
-            >
-              <Checkbox
-                checked={checked}
-                disabled={!allowed && !checked}
-                onCheckedChange={(next) => {
-                  onChange(
-                    next === true ? [...value, role.id] : value.filter((id) => id !== role.id),
-                  );
-                }}
-                className="mt-0.5"
-              />
-              <span>
-                <span className="block text-[13px] font-medium">{role.name}</span>
-                {role.description ? (
-                  <span className="block text-xs text-muted-foreground">{role.description}</span>
-                ) : null}
-              </span>
-            </label>
-          );
-        })}
-      </div>
+        options={options}
+        value={value}
+        onChange={onChange}
+        placeholder="Choose roles…"
+        searchPlaceholder="Search roles…"
+        emptyText="No role matches."
+        invalid={Boolean(error)}
+        describedBy={error ? 'roles-error' : 'roles-hint'}
+      />
+      {chosen.some((role) => role.description) ? (
+        <ul
+          className="grid gap-1 rounded-md bg-muted/50 px-3 py-2 text-xs"
+          aria-label="Chosen roles"
+        >
+          {chosen.map((role) => (
+            <li key={role.id}>
+              <span className="font-medium">{role.name}</span>
+              {role.description ? (
+                <span className="text-muted-foreground"> — {role.description}</span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </FieldShell>
   );
 }

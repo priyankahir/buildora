@@ -66,6 +66,7 @@ export function sampleWorkspace(
       roles: [role.name],
       permissions: [...role.permissions] as PermissionKey[],
       projectPermissions: {},
+      impersonation: null,
     },
   };
 }

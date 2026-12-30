@@ -159,3 +159,31 @@ export function receiptMessage(input: {
     ],
   };
 }
+
+/** Tells a member that an owner started viewing Buildora as them (read-only). */
+export function impersonationStartedMessage(input: {
+  to: string;
+  memberName: string;
+  ownerName: string;
+  organizationName: string;
+  startedAt: Date;
+  minutes: number;
+}): EmailMessage {
+  const when = input.startedAt.toLocaleString('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Asia/Kolkata',
+  });
+  const p = [
+    `Hi ${input.memberName},`,
+    `${input.ownerName}, an owner of ${input.organizationName}, started viewing Buildora as you on ${when} (IST).`,
+    `They see the screens and records that your roles allow, but they cannot change anything while viewing as you. It ends when they stop, or after ${String(input.minutes)} minutes at the latest.`,
+    'This is recorded in the organization audit log. If you did not expect it, speak to your organization owner.',
+  ];
+  return {
+    to: input.to,
+    subject: `${input.ownerName} is viewing Buildora as you`,
+    text: text(p),
+    html: layout('An owner is viewing Buildora as you', p),
+  };
+}

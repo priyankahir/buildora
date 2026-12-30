@@ -44,6 +44,12 @@ Implementation map:
   `backend/src/modules/dashboard/__tests__/dashboard.integration.test.ts` (other organization sees
   only its own zeros; project-scoped member sees one project) and
   `backend/src/modules/sample-data/__tests__/sample-data.integration.test.ts`.
+- View as another member: `impersonation_sessions` uses the standard policy and composite FKs to
+  `organization_members`, so an owner can only view as a member of the same organization. The
+  session is looked up inside `withTenant` for the organization of the request, so it never applies
+  in another organization the owner belongs to. Proof:
+  `backend/src/modules/impersonation/__tests__/impersonation.integration.test.ts` (other-org
+  member → 404; the session does not apply in a second organization).
 - Proof: `backend/src/database/__tests__/tenant-isolation.integration.test.ts` and
   `backend/src/modules/organizations/__tests__/organizations.integration.test.ts`
 

@@ -40,6 +40,8 @@ export const ErrorCode = {
   UNIT_NOT_AVAILABLE: 'UNIT_NOT_AVAILABLE',
   /** The temporary hold ran out before the booking was confirmed: hold the unit again. */
   HOLD_EXPIRED: 'HOLD_EXPIRED',
+  /** An owner is viewing the app as another member: nothing can be changed until they stop. */
+  IMPERSONATION_READ_ONLY: 'IMPERSONATION_READ_ONLY',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -72,4 +74,5 @@ export const errorStatus: Record<ErrorCode, number> = {
   INVALID_STATE: 422,
   UNIT_NOT_AVAILABLE: 409,
   HOLD_EXPIRED: 409,
+  IMPERSONATION_READ_ONLY: 403,
 };

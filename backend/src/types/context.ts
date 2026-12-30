@@ -27,4 +27,21 @@ export interface TenantContext {
   requestId: string | undefined;
   ip: string | null;
   userAgent: string | null;
+  /**
+   * Set while an owner views the workspace as another member (modules/impersonation).
+   * memberId, memberName, roles and permissions above are then the TARGET member's;
+   * userId stays the real (owner) user, so security logs name the person at the keyboard.
+   * Every unsafe request is refused while this is set (resolveOrganization).
+   */
+  impersonation?: ImpersonationInfo | undefined;
+}
+
+export interface ImpersonationInfo {
+  id: string;
+  actorMemberId: string;
+  actorName: string;
+  targetMemberId: string;
+  targetName: string;
+  startedAt: Date;
+  expiresAt: Date;
 }

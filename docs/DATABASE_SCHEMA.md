@@ -418,6 +418,24 @@ Migration `20261230090000_documents_pdfs`.
 All three tables have `organization_id`, forced RLS (`buildora_apply_tenant_rls`) and composite
 tenant FKs. The two partial indexes are invisible to Prisma — never drop them in a generated diff.
 
+### 5.9 impersonation_sessions (View as another member)
+
+Migrations `20261230180000_impersonation_sessions` (table) and
+`20261230180100_owner_impersonate_permission` (adds `org.member.impersonate` to the catalogue and
+to every existing Owner role).
+
+- One row per "View as" session: `actor_member_id` (the Owner) and `target_member_id`, both
+  composite FKs to `organization_members`; `user_session_id` (the sign-in session it is bound to,
+  no FK); `started_at`, `expires_at`, `ended_at`, `end_reason` (`STOPPED | EXPIRED | REPLACED |
+  MEMBER_UNAVAILABLE`).
+- CHECKs: not yourself; `expires_at` at most 30 minutes after `started_at`; `ended_at` and
+  `end_reason` set together and not before the start.
+- Partial unique index `impersonation_sessions_one_open_per_actor` (`WHERE ended_at IS NULL`):
+  one open session per owner. Invisible to Prisma — never drop it in a generated diff.
+- Trigger `buildora_impersonation_session_guard`: only an open row may change, and only to end
+  it; every other column is immutable. The app role has no DELETE or TRUNCATE.
+- Forced RLS (`buildora_apply_tenant_rls`) and composite tenant FKs.
+
 ### 5.6 Inventory
 `stock_transactions` is an **append-only ledger** (`type RECEIPT, ISSUE, TRANSFER_OUT,
 TRANSFER_IN, ADJUSTMENT, RETURN`, `quantity NUMERIC(18,3)` signed, `unit_cost`, source

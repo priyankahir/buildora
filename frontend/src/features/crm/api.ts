@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-} from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import {
   normalizePhone,
   optionalEmailString,
@@ -38,6 +31,7 @@ import {
   type SiteVisitUpdateInput,
 } from '@buildora/shared';
 import { apiData, apiRequest } from '@/lib/api-client';
+import { tenantKeys, useApiMutation, type Invalidation } from '@/lib/query';
 import { isStaleError } from './errors';
 import { useDebouncedValue } from './time';
 
@@ -51,35 +45,32 @@ type Page<T> = { data: T[]; meta: CursorPageMeta };
  * timeline, follow-ups and visits) lives under ['org', orgId, 'crm', 'work'], so one
  * invalidation after a change refreshes exactly that and nothing else.
  */
-export const crmKeys = {
-  all: (orgId: string) => ['org', orgId, 'crm'] as const,
-  sources: (orgId: string) => ['org', orgId, 'crm', 'lead-sources'] as const,
-  assignable: (orgId: string, projectId: string | null) =>
-    ['org', orgId, 'crm', 'assignable-members', projectId ?? 'organization'] as const,
-  duplicatesAll: (orgId: string) => ['org', orgId, 'crm', 'duplicates'] as const,
-  duplicates: (orgId: string, query: object) => ['org', orgId, 'crm', 'duplicates', query] as const,
-  customerSearch: (orgId: string, q: string) =>
-    ['org', orgId, 'crm', 'customer-search', q] as const,
-  work: (orgId: string) => ['org', orgId, 'crm', 'work'] as const,
-  leads: (orgId: string, filters: object) =>
-    ['org', orgId, 'crm', 'work', 'leads', filters] as const,
-  summary: (orgId: string, projectId: string | null) =>
-    ['org', orgId, 'crm', 'work', 'summary', projectId ?? 'all'] as const,
-  lead: (orgId: string, leadId: string) => ['org', orgId, 'crm', 'work', 'lead', leadId] as const,
-  activities: (orgId: string, leadId: string) =>
-    ['org', orgId, 'crm', 'work', 'lead', leadId, 'activities'] as const,
-  leadFollowUps: (orgId: string, leadId: string) =>
-    ['org', orgId, 'crm', 'work', 'lead', leadId, 'follow-ups'] as const,
-  leadSiteVisits: (orgId: string, leadId: string) =>
-    ['org', orgId, 'crm', 'work', 'lead', leadId, 'site-visits'] as const,
-  followUps: (orgId: string, filters: object) =>
-    ['org', orgId, 'crm', 'work', 'follow-ups', filters] as const,
-  siteVisits: (orgId: string, filters: object) =>
-    ['org', orgId, 'crm', 'work', 'site-visits', filters] as const,
-};
+const work = (orgId: string) => [...tenantKeys.crm(orgId), 'work'] as const;
+const lead = (orgId: string, leadId: string) => [...work(orgId), 'lead', leadId] as const;
 
-/** Customer screens (built separately) keep their queries under this prefix. */
-const customersPrefix = (orgId: string) => ['org', orgId, 'customers'] as const;
+export const crmKeys = {
+  all: tenantKeys.crm,
+  sources: (orgId: string) => [...tenantKeys.crm(orgId), 'lead-sources'] as const,
+  assignable: (orgId: string, projectId: string | null) =>
+    [...tenantKeys.crm(orgId), 'assignable-members', projectId ?? 'organization'] as const,
+  duplicatesAll: (orgId: string) => [...tenantKeys.crm(orgId), 'duplicates'] as const,
+  duplicates: (orgId: string, query: object) =>
+    [...tenantKeys.crm(orgId), 'duplicates', query] as const,
+  customerSearchAll: (orgId: string) => [...tenantKeys.crm(orgId), 'customer-search'] as const,
+  customerSearch: (orgId: string, q: string) =>
+    [...tenantKeys.crm(orgId), 'customer-search', q] as const,
+  work,
+  leads: (orgId: string, filters: object) => [...work(orgId), 'leads', filters] as const,
+  summary: (orgId: string, projectId: string | null) =>
+    [...work(orgId), 'summary', projectId ?? 'all'] as const,
+  lead,
+  activities: (orgId: string, leadId: string) => [...lead(orgId, leadId), 'activities'] as const,
+  leadFollowUps: (orgId: string, leadId: string) => [...lead(orgId, leadId), 'follow-ups'] as const,
+  leadSiteVisits: (orgId: string, leadId: string) =>
+    [...lead(orgId, leadId), 'site-visits'] as const,
+  followUps: (orgId: string, filters: object) => [...work(orgId), 'follow-ups', filters] as const,
+  siteVisits: (orgId: string, filters: object) => [...work(orgId), 'site-visits', filters] as const,
+};
 
 const nextCursor = (last: { meta: CursorPageMeta }) =>
   last.meta.hasMore && last.meta.nextCursor ? last.meta.nextCursor : undefined;
@@ -95,15 +86,15 @@ export function useLeadSources(orgId: string) {
   });
 }
 
-function useSourceMutation<TVars>(orgId: string, fn: (vars: TVars) => Promise<LeadSourceDto>) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: crmKeys.sources(orgId) });
-      // Leads show their source's name.
-      void queryClient.invalidateQueries({ queryKey: crmKeys.work(orgId) });
-    },
+function useSourceMutation<TVars>(
+  orgId: string,
+  mutationFn: (vars: TVars) => Promise<LeadSourceDto>,
+) {
+  return useApiMutation({
+    mutationFn,
+    invalidates: [crmKeys.sources(orgId)],
+    // Leads show their source's name.
+    alsoInvalidates: [crmKeys.work(orgId)],
   });
 }
 
@@ -115,6 +106,28 @@ export function useCreateLeadSource(orgId: string) {
       organizationId: orgId,
     }),
   );
+}
+
+/**
+ * Several source changes in one go (reordering renumbers the rows that moved). Saved one
+ * after another; the list is refreshed afterwards even if one fails part-way.
+ */
+export function useSaveLeadSources(orgId: string) {
+  return useApiMutation({
+    mutationFn: async (changes: { sourceId: string; input: LeadSourceInput }[]) => {
+      for (const change of changes) {
+        await apiData<LeadSourceDto>(`${CRM}/lead-sources/${change.sourceId}`, {
+          method: 'PUT',
+          body: change.input,
+          organizationId: orgId,
+        });
+      }
+    },
+    onSettled: async (_data, _error, _vars, _result, context) => {
+      void context.client.invalidateQueries({ queryKey: crmKeys.work(orgId) });
+      await context.client.invalidateQueries({ queryKey: crmKeys.sources(orgId) });
+    },
+  });
 }
 
 export function useUpdateLeadSource(orgId: string) {
@@ -192,42 +205,31 @@ export function useLead(orgId: string, leadId: string) {
  * `refetch: 'none'` only marks it stale — used after a delete, while the screen that
  * showed the deleted lead is still mounted and must not refetch it.
  */
-function invalidateWork(queryClient: QueryClient, orgId: string, refetch: 'active' | 'none') {
-  return queryClient.invalidateQueries({ queryKey: crmKeys.work(orgId), refetchType: refetch });
-}
-
 function useWorkMutation<TVars, TResult>(
   orgId: string,
-  fn: (vars: TVars) => Promise<TResult>,
-  options: {
-    refetch?: 'active' | 'none';
-    alsoInvalidate?: (orgId: string) => readonly unknown[][];
-  } = {},
+  mutationFn: (vars: TVars) => Promise<TResult>,
+  options: { refetch?: 'active' | 'none'; alsoInvalidates?: readonly Invalidation[] } = {},
 ) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: async () => {
-      for (const key of options.alsoInvalidate?.(orgId) ?? []) {
-        void queryClient.invalidateQueries({ queryKey: key });
-      }
-      await invalidateWork(queryClient, orgId, options.refetch ?? 'active');
-    },
-    onError: (error) => {
+  return useApiMutation({
+    mutationFn,
+    invalidates: [{ queryKey: crmKeys.work(orgId), refetchType: options.refetch ?? 'active' }],
+    alsoInvalidates: options.alsoInvalidates ?? [],
+    onError: (error, _vars, _result, context) => {
       // Someone else changed or removed it: load the current version.
-      if (isStaleError(error)) void invalidateWork(queryClient, orgId, 'active');
+      if (isStaleError(error))
+        void context.client.invalidateQueries({ queryKey: crmKeys.work(orgId) });
     },
   });
 }
 
-const alsoDuplicates = (orgId: string) => [[...crmKeys.duplicatesAll(orgId)]];
+const alsoDuplicates = (orgId: string) => [crmKeys.duplicatesAll(orgId)];
 
 export function useCreateLead(orgId: string) {
   return useWorkMutation(
     orgId,
     (input: LeadInput) =>
       apiData<LeadDto>(`${CRM}/leads`, { method: 'POST', body: input, organizationId: orgId }),
-    { alsoInvalidate: alsoDuplicates },
+    { alsoInvalidates: alsoDuplicates(orgId) },
   );
 }
 
@@ -240,7 +242,7 @@ export function useUpdateLead(orgId: string) {
         body: vars.input,
         organizationId: orgId,
       }),
-    { alsoInvalidate: alsoDuplicates },
+    { alsoInvalidates: alsoDuplicates(orgId) },
   );
 }
 
@@ -269,7 +271,7 @@ export function useDeleteLead(orgId: string) {
     orgId,
     (leadId: string) =>
       apiRequest<void>(`${CRM}/leads/${leadId}`, { method: 'DELETE', organizationId: orgId }),
-    { refetch: 'none', alsoInvalidate: alsoDuplicates },
+    { refetch: 'none', alsoInvalidates: alsoDuplicates(orgId) },
   );
 }
 
@@ -288,10 +290,10 @@ export function useConvertLead(orgId: string) {
         organizationId: orgId,
       }),
     {
-      alsoInvalidate: (id) => [
-        [...customersPrefix(id)],
-        [...crmKeys.duplicatesAll(id)],
-        ['org', id, 'crm', 'customer-search'],
+      alsoInvalidates: [
+        tenantKeys.customers(orgId),
+        crmKeys.duplicatesAll(orgId),
+        crmKeys.customerSearchAll(orgId),
       ],
     },
   );

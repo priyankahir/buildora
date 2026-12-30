@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
+import { headers } from 'next/headers';
 import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 import { AppProviders } from '@/components/app-providers';
@@ -21,11 +22,16 @@ export const metadata: Metadata = {
  */
 export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   await connection();
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
-    <html lang="en-IN" className={inter.variable}>
+    // The theme script sets class="dark" before React loads, so the server markup differs
+    // on that one attribute by design.
+    <html lang="en-IN" className={inter.variable} suppressHydrationWarning>
       <body className="min-h-screen">
-        <AppProviders>{children}</AppProviders>
-        <Toaster />
+        <AppProviders {...(nonce ? { nonce } : {})}>
+          {children}
+          <Toaster />
+        </AppProviders>
       </body>
     </html>
   );

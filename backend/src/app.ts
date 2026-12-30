@@ -44,6 +44,8 @@ import {
   type FileStorage,
 } from './modules/documents/storage/index.js';
 import { createEmailService, type EmailTransport } from './modules/email/email.service.js';
+import { impersonationRoutes } from './modules/impersonation/impersonation.routes.js';
+import { createImpersonationService } from './modules/impersonation/impersonation.service.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import {
   organizationInvitationRoutes,
@@ -159,6 +161,11 @@ export function createApp(deps: AppDependencies): Express {
   const registry = new TenantRouteRegistry();
   registry.mount(tenant, '/', currentOrganizationRoutes(organizationsController));
   registry.mount(tenant, '/members', membersRoutes(createMembersService(prisma)));
+  registry.mount(
+    tenant,
+    '/impersonation',
+    impersonationRoutes(createImpersonationService({ prisma, authz, email })),
+  );
   registry.mount(tenant, '/roles', rolesRoutes(rolesService));
   registry.mount(tenant, '/invitations', organizationInvitationRoutes(invitations));
   registry.mount(tenant, '/audit-logs', auditRoutes(createAuditService(prisma)));

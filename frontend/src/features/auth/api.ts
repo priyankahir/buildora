@@ -1,6 +1,6 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import type {
   InvitationPreviewDto,
   LoginInput,
@@ -15,6 +15,8 @@ import type {
   UpdateProfileInput,
 } from '@buildora/shared';
 import { ApiError, apiData, apiRequest } from '@/lib/api-client';
+import { useApiMutation } from '@/lib/query';
+import { orgKeys } from '@/features/organizations/api';
 
 export const authKeys = {
   me: ['me'] as const,
@@ -45,11 +47,10 @@ export function isMfaRequired(result: MeDto | MfaRequiredDto): result is MfaRequ
 
 /** Password step. Answers with the user, or { mfaRequired: true } for the code step. */
 export function useLogin() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (input: LoginInput) =>
       apiData<MeDto | MfaRequiredDto>('/auth/login', { method: 'POST', body: input }),
-    onSuccess: (result) => {
+    onSuccess: (result, _input, queryClient) => {
       if (isMfaRequired(result)) return;
       queryClient.clear(); // never keep another user's cached data
       queryClient.setQueryData(authKeys.me, result);
@@ -59,11 +60,10 @@ export function useLogin() {
 
 /** Second sign-in step (authenticator or recovery code). */
 export function useVerifyMfa() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (input: MfaVerifyInput) =>
       apiData<MeDto>('/auth/mfa/verify', { method: 'POST', body: input }),
-    onSuccess: (me) => {
+    onSuccess: (me, _input, queryClient) => {
       queryClient.clear();
       queryClient.setQueryData(authKeys.me, me);
     },
@@ -75,21 +75,16 @@ export function useMfaStatus() {
 }
 
 export function useBeginMfaSetup() {
-  return useMutation({
+  return useApiMutation({
     mutationFn: () => apiData<MfaSetupDto>('/me/mfa/setup', { method: 'POST' }),
   });
 }
 
-function useMfaMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: fn,
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: authKeys.mfa }),
-        queryClient.invalidateQueries({ queryKey: authKeys.me, exact: true }),
-      ]);
-    },
+/** Two-factor changes: refresh the factor status and the user (`mfaEnabled`). */
+function useMfaMutation<TVars, TResult>(mutationFn: (vars: TVars) => Promise<TResult>) {
+  return useApiMutation({
+    mutationFn,
+    invalidates: [authKeys.mfa, { queryKey: authKeys.me, exact: true }],
   });
 }
 
@@ -112,58 +107,56 @@ export function useRegenerateRecoveryCodes() {
 }
 
 export function useLogout() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: () => apiRequest<void>('/auth/logout', { method: 'POST' }),
-    onSettled: () => {
-      queryClient.clear();
+    // Signed out even if the request failed: never keep the user's cached data.
+    onSettled: (_data, _error, _vars, _result, context) => {
+      context.client.clear();
     },
   });
 }
 
 export function useRegister() {
-  return useMutation({
+  return useApiMutation({
     mutationFn: (input: RegisterInput) =>
       apiData<{ message: string }>('/auth/register', { method: 'POST', body: input }),
   });
 }
 
 export function useVerifyEmail() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (token: string) =>
       apiData<{ verified: true }>('/auth/email/verify', { method: 'POST', body: { token } }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.me }),
+    invalidates: [authKeys.me],
   });
 }
 
 export function useResendVerification() {
-  return useMutation({
+  return useApiMutation({
     mutationFn: (email: string) =>
       apiData<{ message: string }>('/auth/email/resend', { method: 'POST', body: { email } }),
   });
 }
 
 export function useForgotPassword() {
-  return useMutation({
+  return useApiMutation({
     mutationFn: (email: string) =>
       apiData<{ message: string }>('/auth/password/forgot', { method: 'POST', body: { email } }),
   });
 }
 
 export function useResetPassword() {
-  return useMutation({
+  return useApiMutation({
     mutationFn: (input: { token: string; password: string }) =>
       apiRequest<void>('/auth/password/reset', { method: 'POST', body: input }),
   });
 }
 
 export function useChangePassword() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (input: { currentPassword: string; newPassword: string }) =>
       apiRequest<void>('/me/password', { method: 'POST', body: input }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.sessions }),
+    invalidates: [authKeys.sessions],
   });
 }
 
@@ -172,14 +165,13 @@ export function useChangePassword() {
  * user, so the header and workspace show the new name straight away.
  */
 export function useUpdateProfile() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (input: UpdateProfileInput) =>
       apiData<MeDto>('/me', { method: 'PATCH', body: input }),
-    onSuccess: async (me) => {
+    onSuccess: (me, _input, queryClient) => {
       queryClient.setQueryData(authKeys.me, me);
-      await queryClient.invalidateQueries({ queryKey: authKeys.me, exact: true });
     },
+    invalidates: [{ queryKey: authKeys.me, exact: true }],
   });
 }
 
@@ -191,20 +183,18 @@ export function useSessions() {
 }
 
 export function useRevokeSession() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (sessionId: string) =>
       apiRequest<void>(`/me/sessions/${sessionId}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.sessions }),
+    invalidates: [authKeys.sessions],
   });
 }
 
 export function useRevokeOtherSessions() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: () =>
       apiData<{ revoked: number }>('/me/sessions/revoke-others', { method: 'POST' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: authKeys.sessions }),
+    invalidates: [authKeys.sessions],
   });
 }
 
@@ -217,12 +207,11 @@ export function useInvitationPreview(token: string) {
 }
 
 export function useAcceptInvitation() {
-  const queryClient = useQueryClient();
-  return useMutation({
+  return useApiMutation({
     mutationFn: (token: string) =>
       apiData<{ organizationId: string; slug: string }>(`/invitations/${token}/accept`, {
         method: 'POST',
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['my-organizations'] }),
+    invalidates: [orgKeys.mine],
   });
 }

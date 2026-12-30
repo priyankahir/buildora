@@ -86,12 +86,31 @@ Auth patterns (Phase 4):
 Frontend patterns (Phase 3):
 - Build screens from `components/shared` + `components/layout`; never raw hex colours, use tokens.
   Text in status colours uses `text-*-text` variants (AA contrast).
+- Light/dark/device theme via `next-themes` (switch in the user menu): every colour must be a token
+  with a `.dark` value; text on destructive fills uses `text-destructive-foreground`, not `text-white`.
+- Tabs: `components/ui/tabs.tsx` with a `min-h-*` per `TabsContent`. Cursor rules live in
+  `globals.css`; never add `cursor-default` to interactive elements. See `docs/DESIGN_SYSTEM.md`.
 - Tables: `dataTableColumns<T>()` columns at module scope; server-side sorting and cursor pagination.
 - Forms: `useYupForm(sharedSchema)` + `TextField`/`SelectField`/`TextareaField` + `FormDialog`.
 - TanStack Table is **v9** (`useTable`, `tableFeatures`, `table.FlexRender`); read
   `node_modules/@tanstack/react-table/skills/` before using unfamiliar APIs.
 - shadcn `CommandDialog` needs an explicit `<Command>` child in this version.
 - React Compiler lint rules are on: no setState in effects, no ref reads during render.
+- `lib/api-client.ts` runs on Axios (fetch adapter, same-origin credentials); keep its exports and
+  error mapping as the only HTTP path. Direct-to-storage uploads keep plain `fetch` (no cookies).
+- Data: components use only hooks from `features/<x>/api.ts` — reads on `useQuery`, writes on
+  `useApiMutation` (`lib/query.ts`, with `invalidates`); keys from the feature's factory built on
+  `tenantKeys`. See `docs/DESIGN_SYSTEM.md` §"Data fetching".
+- Multi-select form fields only via `components/shared/multi-select.tsx` (`react-multiselect-ui`
+  with a Yarn patch in `.yarn/patches/`; re-check the patch when upgrading). Never put a CSS
+  `transform` on `DialogContent`.
+
+View as another member (after Phase 6.6, `modules/impersonation`):
+- `verifyOrganizationAccess` swaps in the member's context via `applyImpersonation`; `userId`
+  stays the owner's. `resolveOrganization` refuses unsafe requests (`IMPERSONATION_READ_ONLY`),
+  so new write routes need nothing extra; only `DELETE /impersonation` is exempt.
+- Owner only (`org.member.impersonate`, not in the Admin template), MFA required, 30 minutes,
+  bound to the sign-in session, member emailed, start/stop audited.
 
 Patterns established in Phase 2 (follow them):
 - Tenant data only via `withTenant(prisma, scope, tx => …)`; repositories take `TenantTx`.

@@ -17,7 +17,20 @@ Implementation decisions:
 - **Contrast:** brand `#718096` secondary text is 4.0:1 on white, below WCAG AA for small text.
   `--muted-foreground` is `#5F6B7A` instead. Status colours are used for fills and icons; text uses
   darker `*-text` variants (`text-success-text`, `text-warning-text`…) that meet AA.
-- **Dark mode:** a token set exists under `.dark`, but the toggle is deferred. Toasts are fixed to light.
+- **Theme (light / dark / device setting):** `next-themes` (class strategy, storage key
+  `buildora-theme`, CSP nonce passed from `proxy.ts` via `layout.tsx`). The switch is in the user
+  menu. Dark values are selected steps of the brand greens under `.dark` (not an inversion); every
+  token, including the status and chart colours, has a dark value. Toasts follow the theme. Text on
+  a destructive fill uses `text-destructive-foreground` (white in light mode, near-black in dark mode).
+- **Cursors:** buttons, tabs, menu items, options, checkboxes, switches, selects and `summary` show
+  the pointer; disabled controls (`:disabled`, `aria-disabled="true"`) show "not allowed". The rules
+  live in the base layer of `globals.css`; never add `cursor-default` to an interactive element.
+- **Tabs:** use `components/ui/tabs.tsx` (Radix: arrow keys, Home/End, ARIA). Give each
+  `TabsContent` a `min-h-*` so short or loading panels don't make the page jump. Route-based section
+  navigation (finance, settings) stays as links.
+- **Layout stability:** `html` reserves the scrollbar gutter (`scrollbar-gutter: stable`), and the
+  margin Radix adds while a menu or dialog locks scrolling is removed, so opening a menu, switching
+  tabs or loading a short page never shifts the layout sideways.
 - **Data tables:** TanStack Table v9, two modes.
   - **Client mode (default):** the table sorts the rows it was given (text locale-aware, numbers and
     money numerically, dates by time, empty values last), with page-number pagination (10/25/50/100
@@ -63,8 +76,9 @@ manage crores of rupees. It uses emerald and forest greens, never neon.
 | `--danger` | `#DC5757` | Overdue, cancelled, destructive actions |
 | `--info` | `#4285D4` | Informational badges, links in notifications |
 
-Each status colour has a soft background variant (≈10% tint) for badges. Dark mode is planned:
-tokens are defined so a dark palette can be added without touching components.
+Each status colour has a soft background variant (≈10% tint) for badges. Dark mode uses its own
+steps of the same hues (see `.dark` in `globals.css`); components only use the tokens. Small legend
+swatches use the solid status colour, because the soft tints are too faint at that size.
 
 **Status mapping is fixed across modules** (e.g. AVAILABLE = success, ON_HOLD = warning,
 BOOKED = info, SOLD = forest, CANCELLED/OVERDUE = danger), defined once in `StatusBadge`.
@@ -131,6 +145,29 @@ BOOKED = info, SOLD = forest, CANCELLED/OVERDUE = danger), defined once in `Stat
 | Toast (sonner via shadcn) | Success/error feedback |
 | MoneyInput, MoneyText, AreaInput | Decimal-safe inputs (string-based), en-IN formatting |
 | Can | Permission-aware rendering (cosmetic) |
+| MultiSelect (`components/shared/multi-select.tsx`) | Searchable multi-select for form fields (the role pickers). Wraps `react-multiselect-ui` (patched); searches by label, shows chips, recolours the package's zinc palette to our tokens via `.multi-select-theme`. Inside a dialog its panel is rendered in the dialog, Escape closes only the panel. Use it only through this wrapper; toolbar filters stay `FilterDropdown` |
+| ImpersonationBanner | Red read-only banner with "Stop viewing", shown on every workspace page while an Owner views as a member |
+
+`DialogContent` is centred with `inset-0 m-auto`, not a CSS transform: a transform would make it
+the containing block of popovers rendered inside it and clip them.
+
+### Data fetching
+
+Every API call goes through TanStack Query, in one structure per feature
+(`features/<feature>/api.ts`):
+
+1. **Keys**: a key factory (`crmKeys`, `financeKeys`, …) built on the area roots in
+   `lib/query.ts` (`tenantKeys.crm(orgId)` → `['org', orgId, 'crm']`). Never write a key array
+   by hand outside a factory; to refresh another feature's data use its `tenantKeys` root.
+2. **Reads**: `useX(orgId, …)` hooks on `useQuery` / `useInfiniteQuery` (cursor lists),
+   calling `apiData` / `apiRequest` from `lib/api-client.ts`. A query needed outside React
+   (e.g. after sign-in) is shared as `queryOptions` (`myOrganizationsQuery()`).
+3. **Writes**: `useX(orgId)` hooks on `useApiMutation` from `lib/query.ts`, which names what
+   the change makes out of date: `invalidates` (refetched before the mutation resolves),
+   `alsoInvalidates` (refreshed in the background), `onSuccess` (e.g. `setQueryData` first).
+   A feature whose writes all refresh the same data wraps it once (`useFinanceMutation`).
+4. **Components** call only these hooks: `isPending` for busy buttons, `mutateAsync` in forms,
+   errors through `toast` or the form. Never `apiRequest` or a hand-made `loading` flag.
 
 ## 7. Module page contract
 

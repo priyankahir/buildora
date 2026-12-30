@@ -62,13 +62,31 @@ function DialogContent({
   return (
     <DialogPortal>
       <DialogOverlay />
+      {/* Centred with inset-0 + m-auto, not a translate: a transform would trap fixed-position
+          popovers rendered inside the dialog (components/shared/multi-select.tsx) and clip them. */}
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 duration-150 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          'fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 duration-150 outline-none sm:max-w-md data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
           className,
         )}
         {...props}
+        onEscapeKeyDown={(event) => {
+          // Escape inside an open multi-select panel (components/shared/multi-select.tsx) closes
+          // only that panel: its bundled Radix copy is unknown to this dialog's layer stack, so
+          // the dialog keeps itself open and toggles the panel shut through its trigger.
+          const panel =
+            event.target instanceof Element ? event.target.closest('.multi-select-panel') : null;
+          if (panel) {
+            event.preventDefault();
+            if (panel.id) {
+              document
+                .querySelector<HTMLElement>(`[aria-controls="${CSS.escape(panel.id)}"]`)
+                ?.click();
+            }
+          }
+          props.onEscapeKeyDown?.(event);
+        }}
       >
         <div
           data-slot="dialog-body"

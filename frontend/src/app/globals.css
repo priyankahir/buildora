@@ -2,6 +2,9 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 
+/* react-multiselect-ui ships Tailwind classes: scan its bundle (components/shared/multi-select.tsx). */
+@source '../../../node_modules/react-multiselect-ui/dist/index.mjs';
+
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -15,6 +18,7 @@
  * darker *-text variants, which meet WCAG AA (≥ 4.5:1) on white.
  */
 :root {
+  color-scheme: light;
   --radius: 0.5rem; /* 8px cards & dialogs; inputs/buttons use radius-md ≈ 6px */
 
   --background: #f7faf8; /* workspace */
@@ -34,6 +38,7 @@
   --accent: #e8f5ee;
   --accent-foreground: #183b2f;
   --destructive: #c53d3d;
+  --destructive-foreground: #ffffff;
 
   --border: #dde8e1;
   --input: #cbdad1;
@@ -76,8 +81,11 @@
   --scrollbar-thumb-hover: color-mix(in oklab, var(--foreground) 38%, transparent);
 }
 
-/* Dark theme (planned in the design system; tokens ready, toggle arrives later). */
+/* Dark theme: selected steps of the same brand greens (not an inversion); chosen with the
+   theme switch in the user menu (light, dark or the device setting). */
 .dark {
+  /* Native controls, scrollbars and autofill follow the theme too. */
+  color-scheme: dark;
   --background: #0f1a16;
   /* Chart steps selected for the dark card surface (validated, not flipped). */
   --chart-1: #1f9a6f;
@@ -98,9 +106,16 @@
   --accent: #1d3329;
   --accent-foreground: #e6efe9;
   --destructive: #ef7a7a;
+  --destructive-foreground: #1f0a0a; /* dark text: white on the lighter red is too faint */
   --border: #26392f;
   --input: #2f4639;
   --ring: #2fae80;
+  --success: #2fbf7f;
+  --warning: #e0a84a;
+  --danger: #ef7a7a;
+  --info: #5b9be8;
+  --chart-4: #2fbf7f;
+  --chart-5: #9fb1a8;
   --success-text: #4fd09a;
   --success-soft: #133326;
   --warning-text: #f0bf6c;
@@ -140,6 +155,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -233,6 +249,36 @@
     /* Phones must not inflate text sizes in landscape. */
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
+    /* Keep room for the scrollbar so pages do not jump sideways when content grows or
+       shrinks (tab switches, loading states). */
+    scrollbar-gutter: stable;
+  }
+  /* Radix dialogs and menus lock scrolling and add a right margin the width of the
+     scrollbar. The gutter above already keeps that space, so the margin would push the
+     page sideways: turn it off. */
+  html body[data-scroll-locked] {
+    margin-right: 0 !important;
+  }
+  /* Tailwind v4 leaves buttons with the default arrow: show the hand on every genuinely
+     interactive control (and never on plain text or labels). Disabled controls get
+     "not allowed"; shadcn buttons ignore the pointer when disabled, so they show the arrow. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab'],
+  [role='menuitem']:not([data-disabled]),
+  [role='menuitemcheckbox']:not([data-disabled]),
+  [role='option']:not([data-disabled]):not([aria-disabled='true']),
+  [role='checkbox']:not(:disabled),
+  [role='switch']:not(:disabled),
+  [role='radio']:not(:disabled),
+  [role='combobox']:not(:disabled),
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :disabled,
+  [aria-disabled='true'] {
+    cursor: not-allowed;
   }
   body {
     @apply bg-background text-foreground antialiased;
@@ -250,4 +296,48 @@
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/*
+ * react-multiselect-ui (components/shared/multi-select.tsx) hard-codes Tailwind's zinc greys.
+ * Tailwind colours are CSS variables, so `.multi-select-theme` (on its trigger and panel)
+ * points each grey step at the brand token for the job that step does in the package, per
+ * theme. Unlayered on purpose: these must beat the package's utility classes.
+ */
+.multi-select-theme {
+  --color-white: var(--popover);
+  --color-zinc-100: var(--accent); /* highlighted option, chips, dividers */
+  --color-zinc-200: var(--border); /* chip border, chip-remove hover */
+  --color-zinc-300: var(--input); /* checkbox border */
+  --color-zinc-400: var(--muted-foreground); /* icons, placeholder */
+  --color-zinc-500: var(--muted-foreground);
+  --color-zinc-700: var(--popover-foreground); /* option text */
+  --color-zinc-800: var(--accent-foreground); /* chip text */
+  --color-zinc-900: var(--foreground); /* search text, highlighted option text */
+  --color-zinc-950: var(--ring);
+}
+.dark .multi-select-theme {
+  --color-zinc-100: var(--foreground); /* search text, highlighted option text */
+  --color-zinc-200: var(--accent-foreground); /* chip text */
+  --color-zinc-300: var(--popover-foreground); /* option text */
+  --color-zinc-400: var(--muted-foreground);
+  --color-zinc-500: var(--muted-foreground);
+  --color-zinc-600: var(--input); /* checkbox border */
+  --color-zinc-700: var(--input); /* chip border, chip-remove hover */
+  --color-zinc-800: var(--accent); /* highlighted option, chips, dividers */
+  --color-zinc-900: var(--popover);
+  --color-zinc-950: var(--popover);
+}
+/* Ticked checkboxes use the brand primary in both themes, like components/ui/checkbox. */
+.multi-select-theme .bg-zinc-900,
+.multi-select-theme .dark\:bg-zinc-100 {
+  background-color: var(--primary);
+}
+.multi-select-theme .border-zinc-900,
+.multi-select-theme .dark\:border-zinc-100 {
+  border-color: var(--primary);
+}
+.multi-select-theme .text-white,
+.multi-select-theme .dark\:text-zinc-900 {
+  color: var(--primary-foreground);
 }
