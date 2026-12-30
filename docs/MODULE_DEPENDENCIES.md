@@ -58,6 +58,11 @@ Notes:
   `closeOutLead` / `autoMoveStatus`) rather than through an event, because the lead change must commit
   with the booking. Inventory calls `expireDueHolds` on unit reads and refuses to delete units with
   booking history; customers refuses to archive a customer with live bookings.
+- **Phase 6.4:** `modules/finance` holds the ledger engine (`ledger.ts`: every posting
+  goes through it, inside the caller's transaction) plus receivables (demands, payments, receipts) and
+  ledger APIs. Finance reads bookings and their schedule; bookings call finance directly in the same
+  transaction: a transfer is refused while open demands or uncleared payments exist, and a
+  cancellation posts the reversal of unpaid receivables and the refund/cancellation-charge entry.
 - Documents, notifications, approvals and audit are cross-cutting services every module may use.
 - Dashboard and reports are **read-only consumers** (query services / SQL views). They never write
   business data.

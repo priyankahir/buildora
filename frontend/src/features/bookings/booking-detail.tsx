@@ -12,6 +12,7 @@ import { EmptyState, ErrorState } from '@/components/shared/states';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DetailCard } from '@/features/customers/detail-card';
+import { BookingAccountCard } from '@/features/finance/booking-account-card';
 import { useNow } from '@/features/crm/time';
 import { useCanInProject } from '@/features/projects/permissions';
 import { useWorkspace } from '@/features/workspace/workspace-context';
@@ -579,6 +580,7 @@ function Loaded({
         <div className="space-y-6">
           <OverviewCard b={b} />
           <ScheduleCard b={b} />
+          <BookingAccountCard booking={b} />
         </div>
         <div className="space-y-6">
           <PriceCard b={b} />

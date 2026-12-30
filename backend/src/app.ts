@@ -26,6 +26,8 @@ import { bookingsRoutes, paymentPlansRoutes } from './modules/bookings/bookings.
 import { createBookingsService } from './modules/bookings/bookings.service.js';
 import { createPaymentPlansService } from './modules/bookings/payment-plans.service.js';
 import { crmRoutes } from './modules/crm/crm.routes.js';
+import { ledgerRoutes } from './modules/finance/ledger.routes.js';
+import { receivablesRoutes } from './modules/finance/receivables.routes.js';
 import { createCrmService } from './modules/crm/crm.service.js';
 import { customersRoutes } from './modules/customers/customers.routes.js';
 import { createCustomersService } from './modules/customers/customers.service.js';
@@ -130,6 +132,8 @@ export function createApp(deps: AppDependencies): Express {
   );
   registry.mount(tenant, '/payment-plans', paymentPlansRoutes(createPaymentPlansService(prisma)));
   registry.mount(tenant, '/bookings', bookingsRoutes(createBookingsService(prisma)));
+  registry.mount(tenant, '/finance', receivablesRoutes(prisma));
+  registry.mount(tenant, '/finance', ledgerRoutes(prisma));
   const tenantRoutes: RegisteredRoute[] = registry.assertGuarded();
   app.locals['tenantRoutes'] = tenantRoutes;
 

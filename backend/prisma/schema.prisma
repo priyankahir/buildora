@@ -153,6 +153,14 @@ model OrganizationMember {
   bookingEvents       BookingEvent[]           @relation("BookingEventActor")
   bookingsCancelled   BookingCancellation[]    @relation("BookingCanceller")
   bookingsTransferred BookingTransfer[]        @relation("BookingTransferrer")
+  fiscalYearsClosed   FiscalYear[]             @relation("FiscalYearCloser")
+  journalsCreated     JournalEntry[]           @relation("JournalCreator")
+  journalsPosted      JournalEntry[]           @relation("JournalPoster")
+  invoicesCreated     Invoice[]                @relation("InvoiceCreator")
+  invoicesIssued      Invoice[]                @relation("InvoiceIssuer")
+  paymentsRecorded    Payment[]                @relation("PaymentRecorder")
+  paymentsReversed    Payment[]                @relation("PaymentReverser")
+  receiptsIssued      Receipt[]                @relation("ReceiptIssuer")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -277,6 +285,9 @@ model Project {
   siteVisits   SiteVisit[]
   paymentPlans PaymentPlan[]
   bookings     Booking[]
+  journalLines JournalEntryLine[]
+  invoices     Invoice[]
+  payments     Payment[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -672,13 +683,16 @@ model Customer {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  createdBy     OrganizationMember @relation(fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  kyc           CustomerKyc?
-  leads         Lead[]
-  bookings      Booking[]
-  coApplicantOf BookingApplicant[] @relation("BookingCoApplicant")
-  transfersOut  BookingTransfer[]  @relation("TransferFromCustomer")
-  transfersIn   BookingTransfer[]  @relation("TransferToCustomer")
+  createdBy         OrganizationMember @relation(fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  kyc               CustomerKyc?
+  leads             Lead[]
+  bookings          Booking[]
+  coApplicantOf     BookingApplicant[] @relation("BookingCoApplicant")
+  transfersOut      BookingTransfer[]  @relation("TransferFromCustomer")
+  transfersIn       BookingTransfer[]  @relation("TransferToCustomer")
+  journalEntryLines JournalEntryLine[]
+  invoices          Invoice[]
+  payments          Payment[]
 
   @@unique([organizationId, customerCode])
   @@unique([organizationId, id])
@@ -836,23 +850,26 @@ model Booking {
   createdAt               DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  project         Project                 @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  unit            PropertyUnit            @relation(fields: [organizationId, projectId, unitId], references: [organizationId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
-  customer        Customer                @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  lead            Lead?                   @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  salesMember     OrganizationMember?     @relation("BookingSalesMember", fields: [organizationId, salesMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  heldBy          OrganizationMember      @relation("BookingHolder", fields: [organizationId, heldByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  decidedBy       OrganizationMember?     @relation("BookingDecider", fields: [organizationId, decidedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  paymentPlan     PaymentPlan?            @relation(fields: [organizationId, paymentPlanId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  transferredFrom Booking?                @relation("BookingTransfer", fields: [organizationId, transferredFromId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  successor       Booking?                @relation("BookingTransfer")
-  priceComponents BookingPriceComponent[]
-  applicants      BookingApplicant[]
-  schedule        BookingScheduleItem[]
-  events          BookingEvent[]
-  cancellation    BookingCancellation?
-  transferOut     BookingTransfer?        @relation("TransferFrom")
-  transferIn      BookingTransfer?        @relation("TransferTo")
+  project           Project                 @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  unit              PropertyUnit            @relation(fields: [organizationId, projectId, unitId], references: [organizationId, projectId, id], onDelete: Restrict, onUpdate: Restrict)
+  customer          Customer                @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lead              Lead?                   @relation(fields: [organizationId, leadId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  salesMember       OrganizationMember?     @relation("BookingSalesMember", fields: [organizationId, salesMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  heldBy            OrganizationMember      @relation("BookingHolder", fields: [organizationId, heldByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy         OrganizationMember?     @relation("BookingDecider", fields: [organizationId, decidedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  paymentPlan       PaymentPlan?            @relation(fields: [organizationId, paymentPlanId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  transferredFrom   Booking?                @relation("BookingTransfer", fields: [organizationId, transferredFromId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  successor         Booking?                @relation("BookingTransfer")
+  priceComponents   BookingPriceComponent[]
+  applicants        BookingApplicant[]
+  schedule          BookingScheduleItem[]
+  events            BookingEvent[]
+  cancellation      BookingCancellation?
+  transferOut       BookingTransfer?        @relation("TransferFrom")
+  transferIn        BookingTransfer?        @relation("TransferTo")
+  journalEntryLines JournalEntryLine[]
+  invoices          Invoice[]
+  payments          Payment[]
 
   @@unique([organizationId, bookingNumber])
   @@unique([organizationId, id])
@@ -947,7 +964,8 @@ model BookingScheduleItem {
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  booking Booking @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  booking      Booking       @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  invoiceItems InvoiceItem[]
 
   @@unique([organizationId, bookingId, sortOrder])
   @@unique([organizationId, id])
@@ -1023,6 +1041,318 @@ model BookingTransfer {
   @@unique([organizationId, toBookingId])
   @@unique([organizationId, id])
   @@map("booking_transfers")
+}
+
+// ─── Finance (Phase 6.4): ledger, demands, payments ─────────────────────────────
+
+enum FiscalYearStatus {
+  OPEN
+  CLOSED
+}
+
+/// Per-organization fiscal years (start month from organization_settings). Nothing can
+/// be posted into a CLOSED year.
+model FiscalYear {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  organizationId   String           @map("organization_id") @db.Uuid
+  /// "FY 2026-27".
+  label            String           @db.VarChar(20)
+  startDate        DateTime         @map("start_date") @db.Date
+  endDate          DateTime         @map("end_date") @db.Date
+  status           FiscalYearStatus @default(OPEN)
+  closedAt         DateTime?        @map("closed_at") @db.Timestamptz(3)
+  closedByMemberId String?          @map("closed_by_member_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  closedBy       OrganizationMember? @relation("FiscalYearCloser", fields: [organizationId, closedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  journalEntries JournalEntry[]
+
+  @@unique([organizationId, startDate])
+  @@unique([organizationId, id])
+  @@map("fiscal_years")
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+/// Chart of accounts. System accounts (system_key set) are created automatically and
+/// used by automatic postings; they can be renamed but not deactivated.
+model Account {
+  id               String      @id @default(uuid(7)) @db.Uuid
+  organizationId   String      @map("organization_id") @db.Uuid
+  code             String      @db.VarChar(20)
+  name             String      @db.VarChar(120)
+  type             AccountType
+  parentId         String?     @map("parent_id") @db.Uuid
+  /// BANK, CASH, CUSTOMER_RECEIVABLE … (packages/shared/src/finance.ts).
+  systemKey        String?     @map("system_key") @db.VarChar(40)
+  /// Money can be received into it (bank and cash accounts).
+  isDepositAccount Boolean     @default(false) @map("is_deposit_account")
+  isActive         Boolean     @default(true) @map("is_active")
+  version          Int         @default(1)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  parent   Account?           @relation("AccountTree", fields: [organizationId, parentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  children Account[]          @relation("AccountTree")
+  lines    JournalEntryLine[]
+  payments Payment[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, systemKey])
+  @@unique([organizationId, id])
+  @@map("accounts")
+}
+
+enum JournalStatus {
+  DRAFT
+  POSTED
+  REVERSED
+}
+
+/// Double-entry header. POSTED entries are immutable (database trigger); a correction is
+/// a reversing entry (reversal_of_id) plus a new entry.
+model JournalEntry {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  organizationId    String        @map("organization_id") @db.Uuid
+  /// JV-00001, allocated when posted (drafts have none).
+  entryNumber       String?       @map("entry_number") @db.VarChar(30)
+  entryDate         DateTime      @map("entry_date") @db.Date
+  status            JournalStatus @default(DRAFT)
+  narration         String        @db.VarChar(500)
+  /// MANUAL, INVOICE, INVOICE_CANCEL, PAYMENT, PAYMENT_REVERSAL, BOOKING_CANCEL, REVERSAL.
+  sourceType        String        @map("source_type") @db.VarChar(30)
+  sourceId          String?       @map("source_id") @db.Uuid
+  fiscalYearId      String?       @map("fiscal_year_id") @db.Uuid
+  reversalOfId      String?       @map("reversal_of_id") @db.Uuid
+  createdByMemberId String        @map("created_by_member_id") @db.Uuid
+  postedByMemberId  String?       @map("posted_by_member_id") @db.Uuid
+  postedAt          DateTime?     @map("posted_at") @db.Timestamptz(3)
+  version           Int           @default(1)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  fiscalYear FiscalYear?         @relation(fields: [organizationId, fiscalYearId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversalOf JournalEntry?       @relation("JournalReversal", fields: [organizationId, reversalOfId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy JournalEntry?       @relation("JournalReversal")
+  createdBy  OrganizationMember  @relation("JournalCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  postedBy   OrganizationMember? @relation("JournalPoster", fields: [organizationId, postedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines      JournalEntryLine[]
+
+  @@unique([organizationId, entryNumber])
+  @@unique([organizationId, reversalOfId])
+  @@unique([organizationId, id])
+  @@index([organizationId, entryDate])
+  @@index([organizationId, sourceType, sourceId])
+  @@map("journal_entries")
+}
+
+model JournalEntryLine {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  entryId        String  @map("entry_id") @db.Uuid
+  accountId      String  @map("account_id") @db.Uuid
+  debit          Decimal @default(0) @db.Decimal(18, 2)
+  credit         Decimal @default(0) @db.Decimal(18, 2)
+  description    String? @db.VarChar(300)
+  /// Sub-ledger tags (reports per project / customer / booking).
+  projectId      String? @map("project_id") @db.Uuid
+  customerId     String? @map("customer_id") @db.Uuid
+  bookingId      String? @map("booking_id") @db.Uuid
+  sortOrder      Int     @map("sort_order") @db.SmallInt
+
+  entry    JournalEntry @relation(fields: [organizationId, entryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  account  Account      @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project  Project?     @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  customer Customer?    @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  booking  Booking?     @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, entryId])
+  @@index([organizationId, accountId])
+  @@index([organizationId, customerId])
+  @@index([organizationId, bookingId])
+  @@map("journal_entry_lines")
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+/// Customer demand (demand letter / invoice) for one or more instalments of a booking.
+model Invoice {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  organizationId    String        @map("organization_id") @db.Uuid
+  /// DN-00001, allocated when issued.
+  invoiceNumber     String?       @map("invoice_number") @db.VarChar(30)
+  bookingId         String        @map("booking_id") @db.Uuid
+  customerId        String        @map("customer_id") @db.Uuid
+  projectId         String        @map("project_id") @db.Uuid
+  status            InvoiceStatus @default(DRAFT)
+  issueDate         DateTime?     @map("issue_date") @db.Date
+  dueDate           DateTime      @map("due_date") @db.Date
+  subtotal          Decimal       @db.Decimal(18, 2)
+  gstAmount         Decimal       @map("gst_amount") @db.Decimal(18, 2)
+  total             Decimal       @db.Decimal(18, 2)
+  paidAmount        Decimal       @default(0) @map("paid_amount") @db.Decimal(18, 2)
+  notes             String?       @db.VarChar(1000)
+  cancelReason      String?       @map("cancel_reason") @db.VarChar(500)
+  cancelledAt       DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  createdByMemberId String        @map("created_by_member_id") @db.Uuid
+  issuedByMemberId  String?       @map("issued_by_member_id") @db.Uuid
+  version           Int           @default(1)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  booking     Booking             @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  customer    Customer            @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project     Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy   OrganizationMember  @relation("InvoiceCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  issuedBy    OrganizationMember? @relation("InvoiceIssuer", fields: [organizationId, issuedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  items       InvoiceItem[]
+  allocations PaymentAllocation[]
+
+  @@unique([organizationId, invoiceNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, bookingId])
+  @@index([organizationId, customerId])
+  @@index([organizationId, status, dueDate])
+  @@index([organizationId, projectId, status])
+  @@map("invoices")
+}
+
+/// One instalment (or a free line) on a demand.
+model InvoiceItem {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  invoiceId      String  @map("invoice_id") @db.Uuid
+  scheduleItemId String? @map("schedule_item_id") @db.Uuid
+  description    String  @db.VarChar(200)
+  amount         Decimal @db.Decimal(18, 2)
+  gstAmount      Decimal @map("gst_amount") @db.Decimal(18, 2)
+  paidAmount     Decimal @default(0) @map("paid_amount") @db.Decimal(18, 2)
+  sortOrder      Int     @map("sort_order") @db.SmallInt
+
+  invoice      Invoice              @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  scheduleItem BookingScheduleItem? @relation(fields: [organizationId, scheduleItemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, invoiceId])
+  @@index([organizationId, scheduleItemId])
+  @@map("invoice_items")
+}
+
+enum PaymentMode {
+  CASH
+  CHEQUE
+  NEFT
+  RTGS
+  IMPS
+  UPI
+  CARD
+  OTHER
+}
+
+enum PaymentStatus {
+  RECORDED
+  CLEARED
+  BOUNCED
+  REVERSED
+}
+
+/// Money received from a customer for a booking. Never deleted: bounced or reversed.
+model Payment {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  organizationId     String        @map("organization_id") @db.Uuid
+  /// PAY-00001 (internal register number).
+  paymentNumber      String        @map("payment_number") @db.VarChar(30)
+  /// Client-generated key: retrying the same request never records the payment twice.
+  idempotencyKey     String        @map("idempotency_key") @db.Uuid
+  bookingId          String        @map("booking_id") @db.Uuid
+  customerId         String        @map("customer_id") @db.Uuid
+  projectId          String        @map("project_id") @db.Uuid
+  /// The bank or cash account the money went into.
+  depositAccountId   String        @map("deposit_account_id") @db.Uuid
+  amount             Decimal       @db.Decimal(18, 2)
+  mode               PaymentMode
+  referenceNumber    String?       @map("reference_number") @db.VarChar(60)
+  bankName           String?       @map("bank_name") @db.VarChar(100)
+  paymentDate        DateTime      @map("payment_date") @db.Date
+  status             PaymentStatus @default(RECORDED)
+  clearedDate        DateTime?     @map("cleared_date") @db.Date
+  bouncedDate        DateTime?     @map("bounced_date") @db.Date
+  statusReason       String?       @map("status_reason") @db.VarChar(500)
+  notes              String?       @db.VarChar(1000)
+  recordedByMemberId String        @map("recorded_by_member_id") @db.Uuid
+  reversedByMemberId String?       @map("reversed_by_member_id") @db.Uuid
+  version            Int           @default(1)
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  booking        Booking             @relation(fields: [organizationId, bookingId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  customer       Customer            @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project        Project             @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  depositAccount Account             @relation(fields: [organizationId, depositAccountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  recordedBy     OrganizationMember  @relation("PaymentRecorder", fields: [organizationId, recordedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy     OrganizationMember? @relation("PaymentReverser", fields: [organizationId, reversedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  allocations    PaymentAllocation[]
+  receipt        Receipt?
+
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, paymentNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, bookingId])
+  @@index([organizationId, customerId])
+  @@index([organizationId, status, paymentDate])
+  @@map("payments")
+}
+
+/// Part of a payment applied to a demand. A bounced or reversed payment's allocations
+/// are marked reversed (never deleted).
+model PaymentAllocation {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  paymentId      String    @map("payment_id") @db.Uuid
+  invoiceId      String    @map("invoice_id") @db.Uuid
+  amount         Decimal   @db.Decimal(18, 2)
+  reversedAt     DateTime? @map("reversed_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  payment Payment @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  invoice Invoice @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, paymentId])
+  @@index([organizationId, invoiceId])
+  @@map("payment_allocations")
+}
+
+/// Issued when a payment clears (gapless RCT- numbers). Immutable.
+model Receipt {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  receiptNumber    String   @map("receipt_number") @db.VarChar(30)
+  paymentId        String   @map("payment_id") @db.Uuid
+  issuedAt         DateTime @default(now()) @map("issued_at") @db.Timestamptz(3)
+  issuedByMemberId String   @map("issued_by_member_id") @db.Uuid
+
+  payment  Payment            @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  issuedBy OrganizationMember @relation("ReceiptIssuer", fields: [organizationId, issuedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, receiptNumber])
+  @@unique([organizationId, paymentId])
+  @@unique([organizationId, id])
+  @@map("receipts")
 }
 
 // ─── Security events (append-only; app role may INSERT only) ────────────────────

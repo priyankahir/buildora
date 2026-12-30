@@ -14,6 +14,7 @@ import { uuidv7 } from '../../shared/ids.js';
 import type { TenantContext } from '../../types/context.js';
 import { writeSystemAudit } from '../audit/audit.writer.js';
 import { hasProjectPermission, projectsWith } from '../authz/project-access.js';
+import { canViewLead } from '../crm/lead-access.js';
 import { percentText } from './payment-plans.service.js';
 
 // ─── Errors ──────────────────────────────────────────────────────────────────────
@@ -120,7 +121,17 @@ export const bookingSelect = {
   notes: true,
   version: true,
   updatedAt: true,
-  lead: { select: { id: true, fullName: true, status: true, deletedAt: true } },
+  lead: {
+    select: {
+      id: true,
+      fullName: true,
+      status: true,
+      deletedAt: true,
+      projectId: true,
+      assignedMemberId: true,
+      createdByMemberId: true,
+    },
+  },
   heldBy: memberRef,
   decidedBy: memberRef,
   transferredFrom: { select: { id: true, bookingNumber: true } },
@@ -203,8 +214,9 @@ export function toBookingSummaryDto(r: BookingSummaryRow): BookingSummaryDto {
   };
 }
 
-/** `canSeeLead`: the lead is named only for members who may see CRM leads. */
-export function toBookingDto(r: BookingRow, canSeeLead: boolean): BookingDto {
+/** The lead is named only for members who may open THAT lead (lead-access.ts). */
+export function toBookingDto(r: BookingRow, ctx: TenantContext): BookingDto {
+  const canSeeLead = r.lead !== null && canViewLead(ctx, r.lead);
   return {
     ...toBookingSummaryDto(r),
     lead:

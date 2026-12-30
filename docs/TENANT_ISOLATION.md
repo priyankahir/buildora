@@ -23,6 +23,11 @@ Implementation map:
   `(organization_id, project_id, unit_id)`). Booking access follows the unit's project:
   `modules/bookings/booking-common.ts` (`assertBookingPermission`: no `booking.view` there → 404,
   visible but not allowed → 403; lists filter with `projectsWith(ctx, 'booking.view')`).
+- Phase 6.4: `fiscal_years`, `accounts`, `journal_entries`, `journal_entry_lines`, `invoices`,
+  `invoice_items`, `payments`, `payment_allocations`, `receipts` use the standard policy and composite
+  FKs (journal lines' project/customer/booking tags included). Demands and payments follow their
+  booking's project (scoped permissions); the ledger is organization-wide. The system
+  chart of accounts and fiscal years are created per organization inside its own tenant transaction.
 - Proof: `backend/src/database/__tests__/tenant-isolation.integration.test.ts` and
   `backend/src/modules/organizations/__tests__/organizations.integration.test.ts`
 

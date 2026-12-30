@@ -128,10 +128,23 @@ Other rules:
   the unit's row lock first, and the partial unique index `bookings_one_live_per_unit` rejects a second
   live booking whatever the code does. Bookings needing approval follow **four-eyes** (the requester
   cannot approve), and approving a discount or below-minimum price needs `booking.discount.approve`.
-  The unit's internal minimum price is never revealed in approval reasons or booking responses. Price
+  The unit's internal minimum price is never revealed in approval reasons or booking responses; to
+  members without `property.pricing.view` the quote's reasons look the same above and below it, so
+  trying discounts cannot reveal it (second review). A customer row is locked `FOR SHARE` while it
+  is booked, so archiving cannot race a hold. A booking names its lead only to members who may
+  open that lead. Price
   and schedule are frozen copies; booking history rows, price lines, cancellations and transfers are
   insert-only for the app role. Holds expired by the system are audited with actor **System**, never
   as the member whose request noticed them.
+  **Finance controls (Phase 6.4):** posted journal entries are immutable at
+  database level (triggers reject any change except POSTED → REVERSED, and any line change outside
+  DRAFT), a deferred constraint trigger re-checks that every posted entry balances at COMMIT, and the
+  app role cannot DELETE or TRUNCATE finance tables (receipts are insert-only). Corrections are
+  reversing entries. **Four-eyes:** a manual journal is posted by someone other than its author, and a
+  payment is reversed by someone other than its recorder. `POST /finance/payments` requires an
+  `Idempotency-Key`, so retries never record money twice (a reused key with a different request →
+  409). Nothing is posted into a closed fiscal year. Every demand, payment and posting is audited in
+  the same transaction.
 
 ## 4. API security
 

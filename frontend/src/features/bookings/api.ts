@@ -51,6 +51,8 @@ const affected = (orgId: string) =>
     ['org', orgId, 'crm'],
     ['org', orgId, 'customers'],
     ['org', orgId, 'audit-logs'],
+    // Cancelling settles demands and posts journal entries (finance hooks).
+    ['org', orgId, 'finance'],
   ] as const;
 
 export interface BookingFilters {

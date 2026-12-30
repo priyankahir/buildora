@@ -72,6 +72,8 @@ export interface ApiRequestOptions {
   organizationId?: string | undefined;
   signal?: AbortSignal | undefined;
   query?: Record<string, string | number | undefined>;
+  /** Extra request headers (e.g. Idempotency-Key). Never credentials: cookies carry those. */
+  headers?: Record<string, string> | undefined;
 }
 
 async function toApiError(res: Response): Promise<ApiError> {
@@ -95,7 +97,7 @@ export async function apiRequest<T>(
   retried = false,
 ): Promise<T> {
   const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { ...options.headers, Accept: 'application/json' };
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (UNSAFE.has(method)) headers['X-CSRF-Token'] = await ensureCsrfToken();
   if (options.organizationId) headers['X-Organization-Id'] = options.organizationId;

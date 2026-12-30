@@ -15,6 +15,7 @@ import {
 import { FormDialog } from '@/components/shared/form/form-dialog';
 import { TextareaField, TextField } from '@/components/shared/form/form-fields';
 import { applyServerFieldErrors, useYupForm } from '@/components/shared/form/use-yup-form';
+import { useBookingStatement } from '@/features/finance/api';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
 import { formatMoney } from '@/lib/format';
@@ -239,12 +240,15 @@ export function RegistrationDialog({ booking, open, onClose }: DialogProps) {
 }
 
 export function CancelDialog({ booking, open, onClose }: DialogProps) {
-  // Display only (paise as integers); the server computes the refund exactly.
-  const paidPaise = booking.schedule.reduce(
-    (sum, s) => sum + Math.round(Number(s.paidAmount) * 100),
-    0,
-  );
-  const paidText = formatMoney((paidPaise / 100).toFixed(2));
+  // Display only; the server computes the refund exactly. "Paid" is every cleared payment
+  // of the booking, including advances not yet applied to a demand.
+  const { context } = useWorkspace();
+  const statement = useBookingStatement(context.organization.id, booking.id, open);
+  const paidText = statement.data
+    ? formatMoney(statement.data.received)
+    : statement.isError
+      ? 'not available'
+      : 'loading…';
   const form = useYupForm(bookingCancelSchema, {
     values: { reason: '', deductionAmount: '0', version: booking.version },
   });
@@ -261,7 +265,7 @@ export function CancelDialog({ booking, open, onClose }: DialogProps) {
         if (!next) close();
       }}
       title={`Cancel ${booking.bookingNumber}?`}
-      description="The unit becomes available again and unpaid instalments are cancelled. Refunds are processed by finance."
+      description="The unit becomes available again, unpaid instalments and open demands are cancelled, and the money paid (less the charges kept) is recorded as a refund due."
       submitLabel="Cancel booking"
       isSubmitting={form.formState.isSubmitting}
       formError={formError}

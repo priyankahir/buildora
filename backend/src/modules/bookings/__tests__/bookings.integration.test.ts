@@ -6,7 +6,8 @@ import type {
   LeadDto,
   UnitDto,
 } from '@buildora/shared';
-import { disconnectTestClients, ownerPrisma } from '../../../test/db.js';
+import { withTenant } from '../../../database/tenant.js';
+import { disconnectTestClients, ownerPrisma, testPrisma } from '../../../test/db.js';
 import { hasTestDatabase } from '../../../test/helpers.js';
 import { addDays, todayIn } from '../booking-pricing.js';
 import {
@@ -710,6 +711,97 @@ describe.skipIf(!hasTestDatabase)('bookings (API)', () => {
           }),
         ),
       ).rejects.toThrow();
+    });
+  });
+
+  describe('second review fixes', () => {
+    async function setPrice(unitId: string, body: Record<string, unknown>) {
+      const unit = data<UnitDto>(await w.as('owner').get(`/units/${unitId}`));
+      const res = await w.as('owner').send('put', `/units/${unitId}/pricing`, {
+        basePrice: unit.basePrice,
+        charges: [],
+        version: unit.version,
+        ...body,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    }
+
+    it('the quote never reveals the floor price to members who may not see it', async () => {
+      const unitId = w.nextUnit('p1');
+      await setPrice(unitId, { floorPrice: '4400000' }); // base 45,00,000
+      const b = await holdUnit(w, 'exec1', unitId);
+      const reasons = async (person: 'exec1' | 'manager', discount: string) =>
+        data<BookingQuoteDto>(
+          await w.as(person).get(`/bookings/${b.id}/quote?discountAmount=${discount}`),
+        ).approvalReasons;
+      // Above and below the floor look the same to a sales executive …
+      expect(await reasons('exec1', '50000')).toEqual(['A discount needs approval.']);
+      expect(await reasons('exec1', '150000')).toEqual(['A discount needs approval.']);
+      // … while the sales manager (who may approve discounts) needs no approval at all.
+      expect(await reasons('manager', '150000')).toEqual([]);
+    });
+
+    it('a customer being archived cannot get a new hold at the same moment', async () => {
+      const res0 = await w
+        .as('owner')
+        .send('post', '/customers', { fullName: 'Race Person', phone: '9877700012' });
+      const customerId = data<{ id: string }>(res0).id;
+      const unitId = w.nextUnit('p1');
+      let hold: Promise<{ status: number }> | undefined;
+      // Archive the way the customers service does: row lock, then the change.
+      await withTenant(
+        testPrisma(),
+        { organizationId: w.orgId, userId: w.users.owner },
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM customers WHERE id = ${customerId}::uuid FOR UPDATE`;
+          await tx.customer.update({ where: { id: customerId }, data: { archivedAt: new Date() } });
+          hold = w
+            .as('owner')
+            .send('post', '/bookings', { unitId, customerId })
+            .then((r) => r);
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        },
+      );
+      expect((await hold!).status).toBe(422);
+      expect(await unitStatus(w, unitId)).toBe('AVAILABLE');
+    });
+
+    it('names the lead only to members who may open that lead', async () => {
+      const lead = await createLead(w, 'exec1', { fullName: 'Private Lead Name' });
+      const converted = await w.as('exec1').send('post', `/crm/leads/${lead.id}/convert`, {
+        mode: 'new',
+        version: lead.version,
+        customer: { fullName: 'Private Customer', phone: lead.phone },
+      });
+      const customerId = data<LeadDto>(converted).customer?.id;
+      const b = await holdUnit(w, 'manager', w.nextUnit('p1'), { customerId, leadId: lead.id });
+      expect(data<BookingDto>(await w.as('exec2').get(`/bookings/${b.id}`)).lead).toBeNull();
+      expect(data<BookingDto>(await w.as('exec1').get(`/bookings/${b.id}`)).lead).toMatchObject({
+        id: lead.id,
+      });
+    });
+
+    it('refuses a booking amount above the price and prices too large to store (no 500)', async () => {
+      const b = await holdUnit(w, 'owner', w.nextUnit('p1'));
+      const tooMuch = await w.as('owner').send('post', `/bookings/${b.id}/confirm`, {
+        paymentPlanId: w.planId,
+        bookingAmount: '99999999999',
+        version: b.version,
+      });
+      expect(tooMuch.status).toBe(422);
+      expect(errorFields(tooMuch)).toContain('bookingAmount');
+
+      const unitId = w.nextUnit('p2');
+      await setPrice(unitId, { basePrice: '9999999999999999.99', baseGstRate: '18' });
+      const huge = await holdUnit(w, 'owner', unitId);
+      expect(errorCode(await w.as('owner').get(`/bookings/${huge.id}/quote`))).toBe(
+        'INVALID_STATE',
+      );
+      const res = await w.as('owner').send('post', `/bookings/${huge.id}/confirm`, {
+        paymentPlanId: w.planId,
+        version: huge.version,
+      });
+      expect(errorCode(res)).toBe('INVALID_STATE');
     });
   });
 });

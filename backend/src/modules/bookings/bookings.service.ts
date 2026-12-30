@@ -25,6 +25,7 @@ import type { TenantContext } from '../../types/context.js';
 import { writeAudit, type AuditFields } from '../audit/audit.writer.js';
 import { hasProjectPermission, projectsWith } from '../authz/project-access.js';
 import { resolveTimeZone } from '../crm/crm-time.js';
+import { assertNoOpenDemands, postBookingCancellation } from '../finance/booking-finance.js';
 import { versionConflict } from '../projects/projects.service.js';
 import { formatSequence, nextSequenceValue } from '../sequences/document-sequence.js';
 import {
@@ -95,15 +96,24 @@ function unitPriceLines(unit: UnitForBooking): PriceLineInput[] {
   ];
 }
 
+/** Largest NUMERIC(18,2) value. */
+const MAX_AMOUNT = D('9999999999999999.99');
+
 function priceOrFail(unit: UnitForBooking, discount: string): BookingPrice {
+  let price: BookingPrice;
   try {
-    return priceBooking(unitPriceLines(unit), D(discount));
+    price = priceBooking(unitPriceLines(unit), D(discount));
   } catch (err) {
     if (err instanceof DiscountTooLargeError) {
       throw invalidField('discountAmount', 'The discount cannot exceed the base price');
     }
     throw err;
   }
+  // Amounts are NUMERIC(18,2): a total beyond that is a pricing mistake, not a 500.
+  if (price.agreementValue.greaterThan(MAX_AMOUNT) || price.listPrice.greaterThan(MAX_AMOUNT)) {
+    throw invalidState("The unit price is too large to book. Check the unit's price.");
+  }
+  return price;
 }
 
 /**
@@ -124,7 +134,14 @@ function approvalReasons(
     reasons.push('A discount needs approval.');
   }
   if (!mayDiscount && floorPrice && price.netBasePrice.lessThan(floorPrice)) {
-    reasons.push('The price is below the minimum price for this unit.');
+    if (hasProjectPermission(ctx, projectId, 'property.pricing.view')) {
+      reasons.push('The price is below the minimum price for this unit.');
+    } else if (reasons.length === 0) {
+      // Members who may not see the floor price must not learn it by trying discounts in
+      // the quote: below the floor adds a reason only when no other reason exists, and a
+      // generic one (the outcome — approval — is the same either way).
+      reasons.push('This price needs approval.');
+    }
   }
   return reasons;
 }
@@ -158,6 +175,12 @@ async function loadActiveCustomer(
   customerId: string,
   field: string,
 ) {
+  // FOR SHARE: conflicts with the row lock that archiving takes, so a customer cannot be
+  // archived between this check and the booking commit (archive counts live bookings
+  // under that lock; lock order unit → booking → customer → lead).
+  await tx.$queryRaw`SELECT id FROM customers
+                     WHERE id = ${customerId}::uuid AND organization_id = ${ctx.organizationId}::uuid
+                     FOR SHARE`;
   const customer = await tx.customer.findFirst({
     where: { id: customerId, organizationId: ctx.organizationId },
     select: { id: true, customerCode: true, fullName: true, archivedAt: true },
@@ -213,15 +236,8 @@ function priceAuditFields(price: BookingPrice): AuditFields {
 }
 
 export function createBookingsService(prisma: PrismaClient) {
-  /** CRM leads are named on a booking only for members who can see leads. */
-  const canSeeLeads = (ctx: TenantContext) =>
-    (['crm.lead.view_own', 'crm.lead.view_all'] as const).some((k) => {
-      const scope = projectsWith(ctx, k);
-      return scope === 'all' || scope.length > 0;
-    });
-
   async function finish(tx: TenantTx, ctx: TenantContext, bookingId: string): Promise<BookingDto> {
-    return toBookingDto(await readBooking(tx, bookingId), canSeeLeads(ctx));
+    return toBookingDto(await readBooking(tx, bookingId), ctx);
   }
 
   /**
@@ -462,7 +478,7 @@ export function createBookingsService(prisma: PrismaClient) {
               holdExpiresAt: holdExpiresAt.toISOString(),
             },
           });
-          return toBookingDto(row, canSeeLeads(ctx));
+          return toBookingDto(row, ctx);
         });
       } catch (err) {
         if (isLiveBookingConflict(err))
@@ -581,6 +597,9 @@ export function createBookingsService(prisma: PrismaClient) {
           throw invalidField('discountReason', 'Give a reason for the discount');
         }
         const price = priceOrFail(unit, input.discountAmount);
+        if (input.bookingAmount && D(input.bookingAmount).greaterThan(price.agreementValue)) {
+          throw invalidField('bookingAmount', 'Cannot be more than the agreement value');
+        }
         const plan = await loadPlan(tx, ctx, input.paymentPlanId, booking.projectId);
         const settings = await loadSettings(tx, ctx.organizationId);
         const reasons = approvalReasons(
@@ -881,9 +900,10 @@ export function createBookingsService(prisma: PrismaClient) {
 
     /**
      * Cancel a sold booking (booking.cancel; a registered one needs
-     * booking.cancel_registered). Records the terms (amount paid, deduction, refund);
-     * finance creates the refund and its journal entries (Phase 6.4). The unit becomes
-     * AVAILABLE, unpaid instalments are cancelled, and the lead goes back to NEGOTIATION.
+     * booking.cancel_registered). Records the terms (amount paid, deduction, refund) and
+     * lets finance post them (open demands cancelled, refund payable, cancellation charges).
+     * The unit becomes AVAILABLE, unpaid instalments are cancelled, and the lead goes back
+     * to NEGOTIATION.
      */
     async cancel(
       ctx: TenantContext,
@@ -902,15 +922,16 @@ export function createBookingsService(prisma: PrismaClient) {
           assertBookingPermission(ctx, booking.projectId, 'booking.cancel_registered');
         }
         assertVersion(booking, input.version);
-        const amountPaid = booking.schedule.reduce((sum, s) => sum.plus(s.paidAmount), D(0));
+        // Finance settles the money in this transaction: open demands are cancelled and
+        // everything cleared (allocated or not) moves to refunds payable / cancellation
+        // charges. It refuses while cheques await clearance or the deduction is too high.
+        const { amountPaid, refundAmount: refund } = await postBookingCancellation(
+          tx,
+          ctx,
+          booking.id,
+          { deductionAmount: input.deductionAmount },
+        );
         const deduction = D(input.deductionAmount);
-        if (deduction.greaterThan(amountPaid)) {
-          throw invalidField(
-            'deductionAmount',
-            `Cannot exceed the amount paid (${amountPaid.toFixed(2)})`,
-          );
-        }
-        const refund = Prisma.Decimal.max(amountPaid.minus(deduction), 0);
         const now = new Date();
         await tx.booking.update({
           where: { id: booking.id },
@@ -997,6 +1018,7 @@ export function createBookingsService(prisma: PrismaClient) {
         if (input.customerId === booking.customerId) {
           throw invalidField('customerId', 'Choose a different customer');
         }
+        await assertNoOpenDemands(tx, ctx, booking.id);
         const customer = await loadActiveCustomer(tx, ctx, input.customerId, 'customerId');
         const now = new Date();
         await tx.booking.update({
@@ -1125,7 +1147,7 @@ export function createBookingsService(prisma: PrismaClient) {
             transferFee: D(input.transferFee).toFixed(2),
           },
         });
-        return toBookingDto(successor, canSeeLeads(ctx));
+        return toBookingDto(successor, ctx);
       });
     },
   };

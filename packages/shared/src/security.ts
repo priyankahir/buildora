@@ -89,6 +89,20 @@ export const AUDIT_ACTIONS = [
   'booking.registered',
   'booking.cancelled',
   'booking.transferred',
+  'account.created',
+  'account.updated',
+  'fiscal_year.closed',
+  'journal.created',
+  'journal.updated',
+  'journal.posted',
+  'journal.reversed',
+  'invoice.created',
+  'invoice.issued',
+  'invoice.cancelled',
+  'payment.recorded',
+  'payment.cleared',
+  'payment.bounced',
+  'payment.reversed',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -107,6 +121,11 @@ export const AUDIT_ENTITY_TYPES = [
   'customer',
   'payment_plan',
   'booking',
+  'account',
+  'fiscal_year',
+  'journal_entry',
+  'invoice',
+  'payment',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -167,6 +186,20 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'booking.registered': 'Sale deed registered',
   'booking.cancelled': 'Booking cancelled',
   'booking.transferred': 'Booking transferred to a new owner',
+  'account.created': 'Account added',
+  'account.updated': 'Account changed',
+  'fiscal_year.closed': 'Fiscal year closed',
+  'journal.created': 'Journal draft created',
+  'journal.updated': 'Journal draft changed',
+  'journal.posted': 'Journal entry posted',
+  'journal.reversed': 'Journal entry reversed',
+  'invoice.created': 'Demand drafted',
+  'invoice.issued': 'Demand issued',
+  'invoice.cancelled': 'Demand cancelled',
+  'payment.recorded': 'Payment recorded',
+  'payment.cleared': 'Payment cleared',
+  'payment.bounced': 'Payment bounced',
+  'payment.reversed': 'Payment reversed',
 };
 
 export type AuditValue = string | number | boolean | null | string[];

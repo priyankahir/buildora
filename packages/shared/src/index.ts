@@ -4,6 +4,7 @@ export * from './bookings.js';
 export * from './crm.js';
 export * from './customers.js';
 export * from './error-codes.js';
+export * from './finance.js';
 export * from './organizations.js';
 export * from './permissions.js';
 export * from './plans.js';

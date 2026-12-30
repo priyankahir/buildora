@@ -1,10 +1,22 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slices 6.1, 6.2 and 6.3 done.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slices 6.1–6.4 done.**
 
 Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
-(done)**, **6.3 bookings (done)**, 6.4 finance (demands, payments, allocations, GL foundation), 6.5 PDF
-documents, 6.6 dashboard & "Load sample project".
+(done)**, **6.3 bookings (done)**, **6.4 finance (done)**, 6.5 PDF documents (+ payment proof
+attachments), 6.6 dashboard & "Load sample project".
+
+Phase 6.4 results: GL foundation (system chart of accounts per organization, fiscal years with
+closing, manual journals draft → post by a second person → reverse, gapless numbers, trial balance
+and account ledger), demands for booked instalments (issue, cancel with reversal, overdue), payments
+with a required `Idempotency-Key` (cleared or cheque → clear / bounce, reversal by a second person),
+automatic or explicit allocation, receipts, the booking statement, and the finance screens (finance
+area, booking account card, chart of accounts settings). Posted entries are immutable in the
+database and every posted entry must balance at COMMIT. Booking cancellation now settles the money in
+the same transaction (open demands cancelled, refund payable and cancellation charges posted;
+refused while cheques await clearance) and transfers are refused while demands are open. Payment
+integrity is tested with 5 parallel retries of one key and 6 parallel payments racing for one
+demand (never over-allocated). Payment proof photos move to 6.5 (file storage). 685 automated tests.
 
 Phase 6.3 results: payment plan templates (instalments totalling 100%, on booking / days after /
 stage), bookings with hold → confirm → approval → agreement → registration, release, lazy hold

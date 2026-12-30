@@ -311,6 +311,57 @@ entry** plus a new entry.
 `SUM(debit) = SUM(credit)` and `> 0` for the entry before setting POSTED. A deferred
 constraint trigger re-checks at COMMIT as defence in depth.
 
+**As built in Phase 6.4** (migration `20261228090000_finance_ledger_payments`): `fiscal_years`, `accounts`, `journal_entries`, `journal_entry_lines`,
+`invoices`, `invoice_items`, `payments`, `payment_allocations`, `receipts`. Expenses, vendor bills
+and tax-rate tables are not part of 6.4.
+
+- `fiscal_years`: `label` ("FY 2026-27"), `start_date`/`end_date`, `status OPEN|CLOSED`; unique per
+  start date. Created on demand from `organization_settings.fiscal_year_start_month` when something
+  is posted on a date with no year yet. CHECK: start < end; CLOSED ⇔ `closed_at`.
+- `accounts`: `code` unique per org, `type`, optional `parent_id` (tree), `system_key` (unique per
+  org), `is_deposit_account` (money can be received into it), `is_active`, `version`. The system chart
+  (`SYSTEM_ACCOUNTS` in `packages/shared/src/finance.ts`: cash 1100, bank 1200, customer receivables
+  1300, customer advances 2100, unallocated receipts 2150, GST payable 2200, refunds payable 2300,
+  owners' equity 3100, sale revenue 4100, cancellation charges 4200, transfer fees 4300, general
+  expenses 5100) is created lazily on first use; if a custom account already holds a system code, the
+  system account gets `<code>-S`. CHECK: system accounts stay active.
+- `journal_entries`: `entry_number` (`JV-000001`, allocated only when posted), `entry_date`, `status`,
+  `narration`, `source_type` (`MANUAL, INVOICE, INVOICE_CANCEL, PAYMENT, PAYMENT_REVERSAL,
+  BOOKING_CANCEL, REVERSAL`) + `source_id`, `fiscal_year_id`, `reversal_of_id` (unique: an entry is
+  reversed at most once), creator/poster, `version`. CHECK: posted/reversed entries have number,
+  `posted_at` and fiscal year.
+- `journal_entry_lines`: `account_id`, `debit`/`credit` NUMERIC(18,2), CHECK exactly one side > 0 and
+  none negative; sub-ledger tags `project_id`, `customer_id`, `booking_id` (composite FKs).
+- `invoices` (demands): `invoice_number` (`DN-…` at issue), booking/customer/project, `status`,
+  `issue_date`, `due_date`, `subtotal`, `gst_amount`, `total`, `paid_amount`, cancel reason/time.
+  CHECKs: total = subtotal + GST > 0, 0 ≤ paid ≤ total, issued ⇒ number + issue date, CANCELLED ⇔
+  `cancelled_at`, and the paid amount matches the status (DRAFT/ISSUED: 0; PARTIALLY_PAID: between 0
+  and total; PAID: = total). `invoice_items` link to `booking_schedule_items` and track `paid_amount`.
+- `payments`: `payment_number` (`PAY-…`), `idempotency_key` UUID unique per org, booking/customer/
+  project, `deposit_account_id`, `amount > 0`, `mode`, reference, bank, `payment_date`, `status`,
+  cleared/bounced dates (required in those states), reason, recorder/reverser, `version`.
+  `payment_allocations` (`amount > 0`, `reversed_at` instead of deletion). `receipts`: `RCT-…`, one
+  per payment, insert-only.
+
+**Database-enforced immutability (hand-written triggers):**
+- `journal_entries_guard` (BEFORE UPDATE/DELETE): a POSTED header may only change `status` to
+  REVERSED (plus `version`/`updated_at`); a REVERSED header never changes; posted entries cannot be
+  deleted.
+- `journal_entry_lines_guard` (BEFORE INSERT/UPDATE/DELETE): lines change only while their entry is
+  DRAFT.
+- `journal_entries_balanced` (constraint trigger, DEFERRABLE INITIALLY DEFERRED): at COMMIT every
+  non-draft entry has ≥ 2 lines and Σ debit = Σ credit > 0.
+
+Privileges: `buildora_app` may SELECT/INSERT/UPDATE the finance tables, INSERT (and DELETE, for drafts
+only — the trigger blocks the rest) journal lines, and only SELECT/INSERT receipts; DELETE and
+TRUNCATE are revoked everywhere else.
+
+**Posting engine** (`backend/src/modules/finance/ledger.ts`): `postEntry` (automatic postings),
+`createDraft`/`updateDraft`/`postDraft` (manual journals), `reverseEntry` (mirror entry with debits
+and credits swapped, same tags; original → REVERSED). Every call runs inside the caller's business
+transaction, checks balance and active accounts, refuses CLOSED fiscal years, and numbers entries
+gaplessly via `document_sequences` (`journal`). Gapless series in 6.4: `JV-`, `DN-`, `PAY-`, `RCT-`.
+
 ### 5.5 document_sequences
 **As built in Phase 6.2:** `organization_id, key VARCHAR(40), next_value INT`, PK `(organization_id, key)`, RLS.
 Allocated by `backend/src/modules/sequences/document-sequence.ts` with one
@@ -381,9 +432,9 @@ permission), S = soft/archive, N = never deleted (reverse/cancel only).
 | | payment_plans, payment_plan_milestones | ✓ | opt | – | ✓ | S (deactivate); instalments replaced on edit | (org, lower(name)) |
 | | booking_schedule_items | ✓ | via booking | ✓ | via booking | N | (booking, sort_order) |
 | | sales_commissions | ✓ | ✓ | ✓ | ✓ | N | (booking, payee) |
-| Finance | fiscal_years, accounts | ✓ | – | ✓ | ✓ | N | (org, code) |
-| | journal_entries, journal_entry_lines | ✓ | opt | ✓ | ✓ | N | (org, entry_number) |
-| | invoices, invoice_items, payments, payment_allocations, receipts | ✓ | ✓ | ✓ | ✓ | N | (org, number), (org, idempotency_key) |
+| Finance | fiscal_years, accounts | ✓ | – | ✓ | ✓ | N (years closed, accounts deactivated) | (org, start_date), (org, code), (org, system_key) |
+| | journal_entries, journal_entry_lines | ✓ | line tags | ✓ | ✓ | N (posted immutable by trigger; draft lines replaceable) | (org, entry_number), (org, reversal_of_id) |
+| | invoices, invoice_items, payments, payment_allocations, receipts | ✓ | ✓ | ✓ | ✓ | N (cancelled / bounced / reversed; allocations get reversed_at; receipts insert-only) | (org, number), (org, idempotency_key), one receipt per payment |
 | | expenses, expense_categories, tax_rates | ✓ | opt | ✓ | ✓ | N / S | – |
 | | vendor_bills, vendor_payments, vendor_payment_allocations | ✓ | opt | ✓ | ✓ | N | (org, number) |
 | | document_sequences | ✓ | – | – | – | N | PK |
@@ -472,6 +523,22 @@ BEGIN + tenant
 6. audit_log
 COMMIT — any failure rolls back everything; no partial payment
 ```
+
+**As built in Phase 6.4:**
+- **Idempotency:** `Idempotency-Key` (UUID) is required on `POST /finance/payments`. Replaying the
+  same key with the same request returns the original payment (no new row, no new posting); the
+  same key with a different request body is refused with 409. The unique index
+  `(organization_id, idempotency_key)` is the final guard against two concurrent first attempts.
+- **Locks:** the booking's demand rows are locked `FOR UPDATE` in id order before allocating.
+- **Allocation:** explicit `allocations`, or oldest due demand first; Σ allocations ≤ payment amount
+  and each ≤ the demand's outstanding amount. Anything left is an unallocated receipt of the booking.
+  Demand and instalment `paid_amount` and status follow the allocations.
+- **Clearing:** cheques start RECORDED; other modes may be recorded CLEARED directly. On CLEARED: a
+  receipt (`RCT-`) and a posted entry Dr deposit account / Cr customer receivables (allocated part) +
+  unallocated customer receipts (rest).
+- **Bounce / reverse:** allocations get `reversed_at`, demands and instalments reopen, and a cleared
+  payment's entry is reversed with a mirror entry. Reversal needs `finance.payment.reverse` and a
+  member other than the recorder.
 
 ## 10. Database decisions and remaining questions
 

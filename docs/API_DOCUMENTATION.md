@@ -232,6 +232,54 @@ Error codes added: `UNIT_NOT_AVAILABLE` (409: blocked, not for sale, or already 
 `UNIT_NOT_AVAILABLE`. A unit with booking history cannot be deleted; a customer with live bookings
 cannot be archived (`INVALID_STATE`).
 
+### Added in Phase 6.4 (finance: demands, payments, ledger)
+
+> Status: as built. Bookings call finance in the same transaction: `POST /bookings/{id}/cancel`
+> settles the money (open demands cancelled; every cleared payment, applied to a demand or not, counts
+> as paid; the refund is recorded as payable) and is refused while cheques await clearance;
+> `POST /bookings/{id}/transfer` is refused while open demands or uncleared cheques exist.
+
+Demands and payments belong to a booking's project: routes use project-scoped guards and the service
+checks the project read from the booking (invisible → 404, visible but not allowed → 403). The ledger
+(accounts, journals, fiscal years, reports) is organization-wide. Money travels as strings. All
+routes are under `/organization/finance`.
+
+**Receivables**
+
+| Method & path | Permission | Notes |
+| --- | --- | --- |
+| `GET /finance/invoices` | scoped `finance.invoice.view` | `?projectId=&bookingId=&customerId=&status=A,B&overdue=true&q=&cursor=&pageSize≤100`; newest first |
+| `POST /finance/invoices` | scoped `finance.invoice.create` | `{ bookingId, scheduleItemIds[], dueDate, notes? }` → DRAFT demand for instalments not yet demanded (sold bookings only) |
+| `GET /finance/invoices/{id}` | scoped `finance.invoice.view` | Items, allocations, totals |
+| `POST /finance/invoices/{id}/issue` | scoped `finance.invoice.issue` | `{ issueDate?, version }`: DRAFT → ISSUED, number `DN-00001` (gapless), instalments DEMANDED, ledger posting |
+| `POST /finance/invoices/{id}/cancel` | scoped `finance.invoice.cancel` | `{ reason, version }`. Only without active allocations; an issued demand's posting is reversed |
+| `GET /finance/payments` | scoped `finance.payment.view` | `?projectId=&bookingId=&customerId=&status=&mode=&from=&to=&q=` |
+| `POST /finance/payments` | scoped `finance.payment.record` | **Header `Idempotency-Key: <uuid>` required.** `{ bookingId, amount, mode, referenceNumber?, bankName?, paymentDate, depositAccountId, cleared?, allocations?: [{ invoiceId, amount }], notes? }`. Cheques start RECORDED; other modes default to CLEARED. No `allocations` = oldest due demand first; the rest stays unallocated. Same key + same request → the original payment (200); same key, different request → 409 |
+| `GET /finance/payments/{id}` | scoped `finance.payment.view` | Allocations, receipt |
+| `POST /finance/payments/{id}/clear` | scoped `finance.payment.record` | `{ clearedDate, version }`: RECORDED → CLEARED; receipt `RCT-00001` + posting |
+| `POST /finance/payments/{id}/bounce` | scoped `finance.payment.record` | `{ bouncedDate, reason, version }`: allocations reversed, demands reopened; a cleared payment's posting is reversed |
+| `POST /finance/payments/{id}/reverse` | scoped `finance.payment.reverse` | `{ reason, version }`: CLEARED → REVERSED. **Four-eyes:** not the member who recorded it. Reversing journal entry |
+| `GET /finance/bookings/{id}/statement` | scoped `finance.invoice.view`, `finance.payment.view` or `booking.view` | Agreement value, demanded, received, unallocated, outstanding, overdue, balance to collect, demands and payments |
+| `GET /finance/deposit-accounts` | scoped `finance.payment.record` | Active bank/cash accounts money can be received into |
+
+**Ledger**
+
+| Method & path | Permission | Notes |
+| --- | --- | --- |
+| `GET /finance/accounts` | `finance.journal.view` or `finance.account.manage` | Chart of accounts (system accounts created automatically) |
+| `POST /finance/accounts`, `PUT /finance/accounts/{id}` | `finance.account.manage` | `{ code, name, type, parentId?, isDepositAccount, isActive }` (+ `version`). Codes unique; system accounts can be renamed, never deactivated |
+| `GET /finance/fiscal-years` | `finance.journal.view` | Years are created on demand from `fiscal_year_start_month` |
+| `POST /finance/fiscal-years/{id}/close` | `finance.period.close` | Nothing can be posted into a closed year |
+| `GET /finance/journals` | `finance.journal.view` | `?status=&sourceType=&from=&to=&accountId=&q=&cursor=` |
+| `GET /finance/journals/{id}` | `finance.journal.view` | Lines with account and sub-ledger tags |
+| `POST /finance/journals`, `PUT /finance/journals/{id}` | `finance.journal.create` | Manual DRAFT `{ entryDate, narration, lines: [{ accountId, debit, credit, description?, projectId?, customerId?, bookingId? }] }` (+ `version`); at least 2 one-sided lines, debits = credits |
+| `POST /finance/journals/{id}/post` | `finance.journal.post` | `{ version }`. **Four-eyes:** not the member who created the draft. Number `JV-000001` |
+| `POST /finance/journals/{id}/reverse` | `finance.journal.reverse` | `{ entryDate?, reason, version }`: mirror entry posted, original REVERSED |
+| `GET /finance/reports/trial-balance` | `finance.report.view` or `finance.journal.view` | `?asOf=&projectId=` |
+| `GET /finance/reports/ledger` | `finance.report.view` or `finance.journal.view` | `?accountId=&from=&to=&projectId=`: opening balance, rows with running balance, closing balance |
+
+Payment proof-photo attachments are deferred to Phase 6.5 (file storage arrives with the PDFs).
+
 ## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |

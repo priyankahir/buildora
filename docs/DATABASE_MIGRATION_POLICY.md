@@ -33,11 +33,18 @@ Status: **Proposed (Phase 0).**
 7. Seeds: **reference data** (permissions catalogue, system role templates, default chart of
    accounts template, subscription plans) is idempotent, versioned and safe to run in any
    environment. **Demo data** seeds run only in local/dev and refuse to run when
-. **Hand-written indexes are invisible to Prisma.** Partial and expression indexes created in
+   `NODE_ENV=production`.
+8. **Hand-written indexes are invisible to Prisma.** Partial and expression indexes created in
    migration SQL — `bookings_one_live_per_unit` (the double-booking guard) and
    `payment_plans_name_unique` (`lower(name)`) — are not in `schema.prisma`, so a generated
    `prisma migrate diff` may propose dropping them. Never accept such a DROP: remove it from the
    generated SQL. A database test checks that the guard index exists.
+9. **Hand-written triggers and functions are invisible to Prisma too.** The ledger's integrity
+   rules live in migration `20261228090000_finance_ledger_payments`: `journal_entries_guard`,
+   `journal_entry_lines_guard` (posted entries immutable) and the deferred constraint trigger
+   `journal_entries_balanced` (balanced at COMMIT), with their `buildora_journal_*` functions. Never
+   drop, disable or `CREATE OR REPLACE` them with weaker logic; any change needs its own reviewed
+   migration and tests proving posted entries still cannot change.
 
 ## 3. CI checks (from Phase 1/2)
 

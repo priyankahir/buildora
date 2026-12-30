@@ -152,6 +152,49 @@ UPI/NEFT can be recorded as CLEARED directly. Algorithm: `DATABASE_SCHEMA.md` §
 `DRAFT → POSTED → REVERSED`. POSTED is immutable (DB trigger). REVERSED = a new mirror entry links
 to the original.
 
+### 3.5 Receivables and the ledger as built in Phase 6.4
+
+**Demands.** A demand is raised for one or more instalments of a sold booking (CONFIRMED,
+AGREEMENT_SIGNED, REGISTERED) that are not yet demanded. `DRAFT → ISSUED → PARTIALLY_PAID → PAID`;
+`DRAFT | ISSUED → CANCELLED` only while no active allocation exists. Issuing assigns `DN-…`, moves its
+instalments to DEMANDED and posts the entry below; cancelling an issued demand reverses that entry and
+returns its instalments to PENDING. Overdue = ISSUED/PARTIALLY_PAID past the due date.
+
+**Payments.** `RECORDED → CLEARED → (BOUNCED | REVERSED)`, `RECORDED → BOUNCED`. Cheques always start
+RECORDED; every other mode defaults to CLEARED. Recording needs an `Idempotency-Key`, so a retried
+request never records the money twice. Money is applied to the booking's demands as given, or oldest
+due first; anything left over stays an unallocated receipt of the booking. A receipt (`RCT-…`) is issued
+automatically when the payment clears. BOUNCED and REVERSED mark allocations reversed (never deleted),
+reopen demands and instalments, and reverse the clearing entry. Reversal needs
+`finance.payment.reverse`, a reason, and someone other than the member who recorded the payment.
+
+**Posting map** (system accounts in `packages/shared/src/finance.ts`):
+
+| Event | Debit | Credit |
+| --- | --- | --- |
+| Demand issued | Customer receivables (total) | Customer advances (net) + GST payable (GST) |
+| Payment cleared | Bank / cash account (amount) | Customer receivables (allocated part) + Unallocated customer receipts (rest) |
+| Demand cancelled / payment bounced or reversed | mirror of the original entry (reversal) | |
+| Booking cancelled — unpaid part of open demands | Customer advances (unpaid net) + GST payable (unpaid GST) | Customer receivables (unpaid total) |
+| Booking cancelled — money paid | Customer advances (paid net) + GST payable (paid GST) + Unallocated customer receipts (not applied to demands) | Refunds payable (paid − deduction) + Cancellation charges (deduction) |
+
+Paid and unpaid shares of a partly paid demand are split in proportion to its net and GST amounts.
+The GST treatment of cancellations and the timing of revenue recognition stay accounting-policy
+decisions for the customer's CA (see the note in §3.1); manual journals cover adjustments.
+
+**Bookings.** A transfer is refused while the booking has open (issued, unpaid) demands or uncleared
+payments. Cancellation is refused while cheques await clearance; otherwise it posts the two entries
+above in the same transaction. "Amount paid" is every cleared payment of the booking, including money
+not yet applied to a demand; the deduction cannot exceed it, and the refund is recorded as payable
+(paying it out is a later step).
+
+**Manual journals.** Drafts (`finance.journal.create`) are posted by `finance.journal.post` — by
+someone other than the member who drafted it — and corrected only by reversal
+(`finance.journal.reverse`). Closing a fiscal year (`finance.period.close`) blocks all postings dated
+in it.
+
+Payment proof-photo attachments are deferred to Phase 6.5, which adds file storage and PDFs.
+
 ### 3.4 Expense
 `DRAFT → SUBMITTED → APPROVED → PAID` (or `REJECTED`). Approval rules by amount/category/project.
 Approval posts Dr Expense / Cr Payable; payment posts Dr Payable / Cr Bank.

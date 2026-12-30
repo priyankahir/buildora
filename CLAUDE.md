@@ -6,7 +6,16 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 ## Current phase
 
 Phase 0 approved (2026-12-25). **Phases 1–5 complete; Phase 6 in progress (6.1 projects &
-inventory, 6.2 customers & CRM and 6.3 bookings done; next 6.4 finance).**
+inventory, 6.2 customers & CRM, 6.3 bookings and 6.4 finance done; next 6.5 PDF documents).**
+
+Finance patterns (Phase 6.4, `modules/finance`):
+- Every posting goes through `postEntry`/`reverseEntry` in `ledger.ts` inside the caller's
+  transaction; corrections are reversing entries (DB triggers block edits of posted entries).
+- Receivables lock the booking first (`lockBookingForFinance`), then rows via `lockRows` (id order).
+- `POST /finance/payments` needs an `Idempotency-Key`; the frontend creates one per dialog opening.
+- Bookings call finance hooks in their own transaction (`booking-finance.ts`): cancel →
+  `postBookingCancellation`, transfer → `assertNoOpenDemands`.
+- Four-eyes: journals are posted, and payments reversed, by someone other than the author.
 
 Booking patterns (Phase 6.3, `modules/bookings`):
 - Lock order is always unit → booking → lead (`lockUnitRow` / `lockBooking`); access via
