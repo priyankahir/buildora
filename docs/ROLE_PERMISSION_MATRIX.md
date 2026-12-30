@@ -30,7 +30,7 @@ The permission cache is in-process and version-keyed (not Redis), see `TENANT_IS
 | CRM | `crm.lead.view_own`, `crm.lead.view_all`, `crm.lead.create`, `crm.lead.edit`, `crm.lead.assign`, `crm.lead.delete`, `crm.lead.import`, `crm.lead.export`, `crm.site_visit.manage`, `crm.settings.manage` |
 | Customers | `customer.view`, `customer.create`, `customer.edit`, `customer.kyc.view`, `customer.export` |
 | Bookings | `booking.view`, `booking.hold`, `booking.confirm`, `booking.approve`, `booking.cancel`, `booking.cancel_registered`, `booking.transfer`, `booking.discount.approve`, `booking.export`, `payment_plan.manage` |
-| Finance | `finance.invoice.view`, `finance.invoice.create`, `finance.invoice.issue`, `finance.invoice.cancel`, `finance.payment.view`, `finance.payment.record`, `finance.payment.reverse`, `finance.receipt.issue`, `finance.expense.view`, `finance.expense.create`, `finance.expense.approve`, `finance.journal.view`, `finance.journal.create`, `finance.journal.post`, `finance.journal.reverse`, `finance.account.manage`, `finance.period.close`, `finance.report.view`, `finance.export` |
+| Finance | `finance.invoice.view`, `finance.invoice.create`, `finance.invoice.issue`, `finance.invoice.cancel`, `finance.payment.view`, `finance.payment.record`, `finance.payment.reverse`, `finance.receipt.issue`, `finance.expense.view`, `finance.expense.create`, `finance.expense.approve`, `finance.expense.reimburse`, `finance.bill.view`, `finance.bill.create`, `finance.bill.approve`, `finance.bill.cancel`, `finance.vendor_payment.view`, `finance.vendor_payment.create`, `finance.vendor_payment.approve`, `finance.vendor_payment.pay`, `finance.vendor_payment.reverse`, `finance.journal.view`, `finance.journal.create`, `finance.journal.post`, `finance.journal.reverse`, `finance.account.manage`, `finance.period.close`, `finance.report.view`, `finance.export` |
 | Procurement | `procurement.request.view`, `procurement.request.create`, `procurement.request.approve`, `procurement.quotation.manage`, `procurement.po.view`, `procurement.po.create`, `procurement.po.approve`, `procurement.po.cancel`, `procurement.grn.create` |
 | Inventory | `inventory.view`, `inventory.item.manage`, `inventory.stock.issue`, `inventory.stock.transfer`, `inventory.stock.adjust`, `inventory.adjust.approve`, `inventory.warehouse.manage` |
 | Construction | `construction.view`, `construction.plan.manage`, `construction.work_order.manage`, `construction.dsr.create`, `construction.dsr.approve`, `construction.inspection.manage`, `construction.progress.update` |
@@ -74,6 +74,20 @@ Notes:
 - Read Only never gets export, KYC unmasked, or audit log access.
 - Segregation of duties default: the user who records a payment reversal or posts a manual journal
   cannot approve it (org setting, on by default for Finance Mgr/Accountant).
+- Payables & expenses (Phase 7.5), all organization-wide: the Accountant enters bills
+  (`finance.bill.create`), prepares vendor payments and marks approved ones paid
+  (`finance.vendor_payment.create|pay`) and reimburses claims (`finance.expense.reimburse`); the
+  Finance Manager also approves bills, payments and claims, cancels bills and reverses payments
+  (all sensitive). Approvals follow the rules or the type's approve key and never go to the author;
+  a payment is reversed by someone other than the person who marked it paid, and a claim is
+  reimbursed by someone other than the claimant (service checks and CHECKs). Every role with
+  `finance.expense.create` (Employee included) submits claims and sees only their own;
+  `finance.expense.view|approve|reimburse` sees everyone's (Project Manager and Construction
+  Manager hold `finance.expense.view`). **Template changes:** Accountant gains
+  `finance.expense.reimburse`, `finance.bill.view|create` and
+  `finance.vendor_payment.view|create|pay`; Procurement Manager gains `finance.bill.view` (sees the
+  bills on its orders). New organizations only; the migration grants the ten new permissions to
+  existing Owner roles, and other existing roles can add them in Roles & Permissions.
 - Purchasing (Phase 7.4): purchase requests follow their project (`procurement.request.*` may be
   held for one project); quotations, orders and receipts are organization-wide. Requests are approved
   with `procurement.request.approve` (Project Manager for their project), orders with

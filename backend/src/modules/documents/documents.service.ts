@@ -19,6 +19,7 @@ import { uuidv7 } from '../../shared/ids.js';
 import type { TenantContext } from '../../types/context.js';
 import { writeAudit } from '../audit/audit.writer.js';
 import { assertFinancePermission } from '../finance/receivables-common.js';
+import { canSeeClaim } from '../payables/expense-claims.service.js';
 import * as repo from './documents.repository.js';
 import { matchesSignature, type FileScanner } from './file-checks.js';
 import {
@@ -46,6 +47,7 @@ type Need = 'view' | 'manage';
 
 const PAYMENT_KEYS = { view: 'finance.payment.view', manage: 'finance.payment.record' } as const;
 const ORGANIZATION_KEYS = { view: 'org.settings.view', manage: 'org.settings.manage' } as const;
+const BILL_KEYS = { view: 'finance.bill.view', manage: 'finance.bill.create' } as const;
 
 const forbidden = () => new AppError(ErrorCode.FORBIDDEN, 'You do not have permission to do this.');
 const invalidState = (message: string) => new AppError(ErrorCode.INVALID_STATE, message);
@@ -82,12 +84,38 @@ async function assertEntityAccess(
     assertFinancePermission(ctx, payment.projectId, PAYMENT_KEYS[need], notFound);
     return { auditType: 'payment', auditId: entityId, label: payment.paymentNumber };
   }
+  if (entityType === 'VENDOR_BILL') {
+    // Supplier's invoice copies follow the bill (organization-wide finance permissions).
+    const bill = await tx.vendorBill.findFirst({
+      where: { id: entityId, organizationId: ctx.organizationId },
+      select: { billNumber: true },
+    });
+    if (!bill || !ctx.permissions.has(BILL_KEYS.view)) throw new NotFoundError(notFound);
+    if (!ctx.permissions.has(BILL_KEYS[need])) throw forbidden();
+    return { auditType: 'vendor_bill', auditId: entityId, label: bill.billNumber };
+  }
+  if (entityType === 'EXPENSE_CLAIM') {
+    // Receipts follow the claim: the claimant and finance see them; only the claimant
+    // adds or removes them, while the claim waits for approval.
+    const claim = await tx.expenseClaim.findFirst({
+      where: { id: entityId, organizationId: ctx.organizationId },
+      select: { claimNumber: true, claimantMemberId: true, status: true },
+    });
+    if (!claim || !canSeeClaim(ctx, claim)) throw new NotFoundError(notFound);
+    if (need === 'manage') {
+      if (claim.claimantMemberId !== ctx.memberId) throw forbidden();
+      if (claim.status !== 'PENDING_APPROVAL') {
+        throw invalidState('Receipts can change only while the claim waits for approval.');
+      }
+    }
+    return { auditType: 'expense_claim', auditId: entityId, label: claim.claimNumber };
+  }
   if (entityId !== ctx.organizationId) throw new NotFoundError(notFound);
   if (!ctx.permissions.has(ORGANIZATION_KEYS[need])) throw forbidden();
   return { auditType: 'organization', auditId: entityId, label: 'Organization logo' };
 }
 
-const entityIdOf = (row: repo.DocumentRow) => row.paymentId ?? row.organizationId;
+const entityIdOf = repo.entityIdOf;
 
 /** The upload of this member, still waiting for its bytes. */
 function assertOwnPendingUpload(ctx: TenantContext, row: repo.DocumentRow): void {
@@ -157,7 +185,7 @@ export function createDocumentsService({ prisma, storage, scanner, signer }: Doc
       const entityId = entityType === 'ORGANIZATION' ? ctx.organizationId : input.entityId;
       if (!entityId) {
         throw new AppError(ErrorCode.VALIDATION_FAILED, 'Some fields are invalid.', {
-          details: [{ field: 'entityId', message: 'Choose the payment this file belongs to' }],
+          details: [{ field: 'entityId', message: 'Choose the record this file belongs to' }],
         });
       }
       const rule = UPLOAD_RULES[input.category];
@@ -191,7 +219,7 @@ export function createDocumentsService({ prisma, storage, scanner, signer }: Doc
             organizationId: ctx.organizationId,
             entityType,
             category: input.category,
-            paymentId: entityType === 'PAYMENT' ? entityId : null,
+            ...repo.entityColumns(entityType, entityId),
             fileName: input.fileName,
             contentType: input.contentType,
             sizeBytes: BigInt(input.sizeBytes),

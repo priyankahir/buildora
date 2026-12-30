@@ -40,6 +40,7 @@ export const tenantKeys = {
   bookings: (orgId: string) => ['org', orgId, 'bookings'] as const,
   paymentPlans: (orgId: string) => ['org', orgId, 'payment-plans'] as const,
   finance: (orgId: string) => ['org', orgId, 'finance'] as const,
+  payables: (orgId: string) => ['org', orgId, 'payables'] as const,
   documents: (orgId: string) => ['org', orgId, 'documents'] as const,
   profile: (orgId: string) => ['org', orgId, 'profile'] as const,
   dashboard: (orgId: string) => ['org', orgId, 'dashboard'] as const,

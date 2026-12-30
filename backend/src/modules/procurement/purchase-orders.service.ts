@@ -1,4 +1,5 @@
 import {
+  OPEN_BILL_STATUSES,
   PURCHASE_ORDER_STATUSES,
   STOCK_DOCUMENT_PREFIX,
   type CursorPageMeta,
@@ -68,6 +69,31 @@ async function orderDetail(
     ctx.organizationId,
     lines.map((l) => l.id),
   );
+  // Quantities on vendor bills that still count (Phase 7.5): shown to everyone who sees the
+  // order; the bills themselves only with finance.bill.view.
+  const billedRows = await tx.vendorBillLine.groupBy({
+    by: ['orderLineId'],
+    where: {
+      organizationId: ctx.organizationId,
+      orderLineId: { in: lines.map((l) => l.id) },
+      bill: { status: { in: [...OPEN_BILL_STATUSES] } },
+    },
+    _sum: { quantity: true },
+  });
+  const billed = new Map(billedRows.map((b) => [b.orderLineId, b._sum.quantity ?? ZERO]));
+  const bills = ctx.permissions.has('finance.bill.view')
+    ? await tx.vendorBill.findMany({
+        where: { organizationId: ctx.organizationId, purchaseOrderId: row.id },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          billNumber: true,
+          supplierInvoiceNumber: true,
+          status: true,
+          total: true,
+        },
+      })
+    : null;
   const approval = await approvalFor(tx, ctx, 'PURCHASE_ORDER', row.id);
   const receipts = await tx.stockDocument.findMany({
     where: { organizationId: ctx.organizationId, purchaseOrderId: row.id },
@@ -83,7 +109,7 @@ async function orderDetail(
   });
   return {
     ...toOrderDto(row),
-    lines: lines.map((l) => toOrderLineDto(l, received.get(l.id))),
+    lines: lines.map((l) => toOrderLineDto(l, received.get(l.id), billed.get(l.id))),
     approval,
     receipts: receipts.map((r) => ({
       id: r.id,
@@ -93,6 +119,7 @@ async function orderDetail(
       totalValue: r.totalValue?.toFixed(2) ?? null,
       receivedBy: toMemberRef(r.requestedBy),
     })),
+    bills: bills ? bills.map((b) => ({ ...b, total: b.total.toFixed(2) })) : null,
   };
 }
 

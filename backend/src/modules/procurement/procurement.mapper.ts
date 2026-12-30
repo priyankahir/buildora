@@ -147,6 +147,7 @@ export function toOrderDto(row: OrderRow): PurchaseOrderDto {
 export function toOrderLineDto(
   row: OrderLineRow,
   received: { accepted: Dec; rejected: Dec } | undefined,
+  billed: Dec = ZERO,
 ): PurchaseOrderLineDto {
   return {
     id: row.id,
@@ -161,5 +162,6 @@ export function toOrderLineDto(
     total: row.taxableValue.add(row.gstAmount).toFixed(2),
     receivedQuantity: qty(received?.accepted ?? ZERO),
     rejectedQuantity: qty(received?.rejected ?? ZERO),
+    billedQuantity: qty(billed),
   };
 }

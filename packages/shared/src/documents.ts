@@ -15,11 +15,21 @@ import { uuidString } from './validation.js';
 // ─── Enumerations (mirrored by Postgres enums) ───────────────────────────────────
 
 /** What a stored file belongs to. Extended by later phases (legal, construction …). */
-export const DOCUMENT_ENTITY_TYPES = ['PAYMENT', 'ORGANIZATION'] as const;
+export const DOCUMENT_ENTITY_TYPES = [
+  'PAYMENT',
+  'ORGANIZATION',
+  'VENDOR_BILL',
+  'EXPENSE_CLAIM',
+] as const;
 export type DocumentEntityType = (typeof DOCUMENT_ENTITY_TYPES)[number];
 
 /** Purpose of a file on its entity. */
-export const DOCUMENT_CATEGORIES = ['PAYMENT_PROOF', 'ORGANIZATION_LOGO'] as const;
+export const DOCUMENT_CATEGORIES = [
+  'PAYMENT_PROOF',
+  'ORGANIZATION_LOGO',
+  'VENDOR_BILL_COPY',
+  'EXPENSE_RECEIPT',
+] as const;
 export type DocumentCategory = (typeof DOCUMENT_CATEGORIES)[number];
 
 /**
@@ -69,12 +79,18 @@ export const UPLOAD_RULES: Record<DocumentCategory, UploadRule> = {
     maxBytes: 2 * MB,
     maxPerEntity: 1,
   },
+  // The supplier's invoice (scan or PDF) on a vendor bill.
+  VENDOR_BILL_COPY: { contentTypes: UPLOAD_CONTENT_TYPES, maxBytes: 10 * MB, maxPerEntity: 5 },
+  // Bills and tickets behind an expense claim.
+  EXPENSE_RECEIPT: { contentTypes: UPLOAD_CONTENT_TYPES, maxBytes: 10 * MB, maxPerEntity: 20 },
 };
 
 /** Which entity type each category attaches to. */
 export const CATEGORY_ENTITY: Record<DocumentCategory, DocumentEntityType> = {
   PAYMENT_PROOF: 'PAYMENT',
   ORGANIZATION_LOGO: 'ORGANIZATION',
+  VENDOR_BILL_COPY: 'VENDOR_BILL',
+  EXPENSE_RECEIPT: 'EXPENSE_CLAIM',
 };
 
 /** No path separators, reserved characters or control characters (U+0000–U+001F). */
@@ -118,13 +134,13 @@ export function checkUpload(
 /** POST /organization/documents/upload-url */
 export const uploadRequestSchema = yup.object({
   category: yup.string().oneOf(DOCUMENT_CATEGORIES).required(),
-  /** The payment id for PAYMENT_PROOF (required); ignored for ORGANIZATION_LOGO (the current org). */
+  /** The record the file belongs to (required); ignored for ORGANIZATION_LOGO (the current org). */
   entityId: uuidString()
     .nullable()
     .default(null)
     .when('category', {
-      is: 'PAYMENT_PROOF',
-      then: (s) => s.required('Choose the payment this file belongs to'),
+      is: (c: string) => c !== 'ORGANIZATION_LOGO',
+      then: (s) => s.required('Choose the record this file belongs to'),
     }),
   fileName: yup
     .string()

@@ -205,9 +205,17 @@ booking form for the customer to sign. All of them carry the organization's lett
 supporting evidence (not the receipt). Members who can record payments upload and delete them;
 members who can view payments can open them.
 
-### 3.4 Expense
-`DRAFT → SUBMITTED → APPROVED → PAID` (or `REJECTED`). Approval rules by amount/category/project.
-Approval posts Dr Expense / Cr Payable; payment posts Dr Payable / Cr Bank.
+### 3.4 Expense claims (built in Phase 7.5)
+A staff member claims back money spent for work (`EXP-00001`): title, project (optional), and
+expenses with a date (not in the future), category (travel, local conveyance, fuel, lodging, food,
+site expense, communication, office supplies, other), description and amount. Receipts are attached
+on the claim's page while it waits. `PENDING_APPROVAL → APPROVED → REIMBURSED` (or `REJECTED`; the
+claimant may withdraw it while it waits). It goes through the approvals engine (§7; default step
+`finance.expense.approve`, never the claimant). Approval posts Dr the category's expense account
+(Travel, Site expenses or General expenses) / Cr Staff reimbursements payable; reimbursement, by
+someone other than the claimant with `finance.expense.reimburse`, posts Dr Staff reimbursements
+payable / Cr the bank or cash account. Staff see only their own claims; finance (view, approve or
+reimburse) sees all.
 
 ## 4. Procurement → inventory → payables
 
@@ -247,10 +255,33 @@ Built in Phase 7.4 (`modules/procurement`, screens under **Procurement**):
   document with IN moves, same transaction); rejected quantity is recorded only (not stocked, still
   owed by the supplier). Date between the order date and today. A receipt that only rejects goods
   leaves the order's status as it was.
-- No accounting entries yet: GRNs change stock only. Posting to the ledger (GRNI, payables) and the
-  CGST/SGST vs IGST split come with vendor bills in 7.5.
-- **Three-way match** (PO ↔ GRN ↔ vendor bill) on quantity and rate; mismatches need approval.
-- Vendor payment allocation mirrors customer payment allocation (idempotent, locked, audited).
+- GRNs change stock only; the ledger entry for purchased goods is made by the vendor bill (below).
+
+Built in Phase 7.5 (`modules/payables`, screens under **Finance → Bills / Vendor payments**):
+
+- **Vendor bill against an order (BILL-00001)** — the three-way match. From the purchase order page
+  ("Record bill"): per order line, quantity ≤ accepted on receipts − already billed (bills waiting
+  for approval count as billed). The supplier's invoice number is unique per vendor. At the order's
+  rate and GST the bill is **posted at once**: Dr Materials inventory (quantity × order rate), Dr GST
+  input credit, Cr Vendors payable (total − TDS), Cr TDS payable. A different rate or GST slab sends it
+  for approval (§7; default step `finance.bill.approve`); on approval the difference to the order
+  rate goes to Purchase price variance. The ledger date is the invoice date.
+- **Direct bill** (services, rent, utilities; no order): lines go to active expense accounts, always
+  approved first.
+- **TDS**: a bill may carry a section (194C, 194J, 194I, 194H, 194Q, other) and a rate (≤ 30 %) on
+  the value before GST. The vendor is owed the total minus TDS; the TDS sits in TDS payable until it
+  is deposited (TDS deposits and returns are outside Buildora for now).
+- Bill states: `PENDING_APPROVAL → POSTED → PARTIALLY_PAID → PAID`, or `REJECTED`, withdrawn
+  (`CANCELLED`) by its author while waiting, or `CANCELLED` with a reason (a reversing entry) while
+  posted, unpaid and not in any payment — what it billed can then be billed again.
+- **Vendor payment (VPAY-00001)**: one vendor, one or more of its payable bills, an amount per bill
+  (≤ what is left to pay; amounts in a payment not yet paid are held), a mode and the bank or cash
+  account it leaves from. Bank transfers (NEFT/RTGS/IMPS) go only to the vendor's **ACTIVE** bank
+  account (§7.1). Prepared once per Idempotency-Key. `PENDING_APPROVAL → APPROVED → PAID`
+  (approval default step `finance.vendor_payment.approve`); approved but not sent may be
+  `CANCELLED`. **Mark as paid** (date + UTR/cheque number, not needed for cash) posts Dr Vendors
+  payable / Cr bank and updates the bills. A paid payment is `REVERSED` (reversing entry, bills
+  payable again) only by someone other than the person who marked it paid.
 - **Vendors & contractors (Phase 7.1).** One list: each vendor is a supplier, a contractor or both.
   Archived, never deleted. **Bank account:** someone who manages the vendor enters it → it waits
   (`PENDING`) → someone else with `vendor.bank.approve` checks it against a cancelled cheque or bank
@@ -279,8 +310,9 @@ Built in Phase 7.2 (`modules/stock`, screens under **Inventory & materials**):
   `stock_transactions` and updates `stock_balances` in the same transaction. Stock never goes
   negative (an organization setting to allow it may come later). Taking the whole quantity takes
   the whole value, so no rounding crumbs are left.
-- Valuation: weighted average cost per warehouse. FIFO later if needed. No accounting entries yet:
-  posting stock to the general ledger comes with purchasing and payables (7.4/7.5).
+- Valuation: weighted average cost per warehouse. FIFO later if needed. Purchases reach the general
+  ledger through vendor bills (Materials inventory, 7.5); issues to sites are not posted to the
+  ledger yet (project material cost comes from the consumption report).
 - Reports: stock in hand per store, item ledger (balance after each movement), project consumption
   (issued − returned, with value).
 
@@ -304,7 +336,8 @@ flowchart LR
 ## 7. Approvals engine (shared)
 
 Built in Phase 7.3 (`modules/approvals`, screens **Approvals** and **Settings → Approval rules**).
-Used by stock adjustments now, purchase requests and orders (7.4) and vendor bills (7.5). Booking
+Used by stock adjustments, purchase requests and orders (7.4), and vendor bills, vendor payments and
+expense claims (7.5). Booking
 approvals, vendor bank accounts and payment reversals keep their own four-eyes checks.
 
 ```mermaid

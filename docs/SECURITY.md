@@ -128,6 +128,20 @@ Other rules:
   DELETE for the app role). Goods receipts post stock at the order rate in the same transaction
   (the stock rules below apply) and are posted documents, so they never change; the receipt's
   order and delivery note are frozen too.
+  **Payables & expenses (Phase 7.5):** a bill can only charge for goods actually received and not
+  billed yet (checked under a lock on the purchase order row, so two bills cannot bill the same
+  receipt), at the order's rate and GST; anything else, and every bill without an order, waits for
+  approval by someone else. A supplier invoice number is accepted once per vendor (service check and
+  a partial unique index). Vendor payments are approved before money moves, are prepared once per
+  `Idempotency-Key`, can only take what is left to pay on each bill (bills locked in id order;
+  amounts in unpaid payments are held), and go by bank transfer only to the vendor's ACTIVE,
+  four-eyes-approved bank account (re-checked when marked paid; responses show only the bank, IFSC
+  and last 4 digits). Reversal of a paid payment needs a second person (service check and CHECK);
+  nobody reimburses their own expense claim (same). Every posting goes through the ledger in the
+  same transaction; corrections are reversing entries. Triggers allow only the status paths, freeze
+  amounts, parties and ledger links, and lines and allocations are append-only. Claims are visible
+  only to the claimant and to finance (`finance.expense.view|approve|reimburse`); others get 404,
+  and receipts follow the claim (only the claimant adds them, while it waits).
   **Approvals engine (Phase 7.3):** who approves what is data (rules), so its records are
   guarded like money. The requester never decides their own request and one person decides at most
   one step (service check and database trigger); a decided request or step can never change, and

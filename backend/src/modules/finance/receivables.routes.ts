@@ -196,12 +196,19 @@ export function receivablesRoutes(prisma: PrismaClient): Router {
       });
     }) satisfies RequestHandler,
   );
-  r.get('/deposit-accounts', requireScopedPermission('finance.payment.record'), (async (
-    req,
-    res,
-  ) => {
-    res.json({ data: await payments.depositAccounts(t(req)) });
-  }) satisfies RequestHandler);
+  // Bank and cash accounts: where money is received, or paid from (Phase 7.5 payables).
+  r.get(
+    '/deposit-accounts',
+    requireAnyScopedPermission(
+      'finance.payment.record',
+      'finance.vendor_payment.create',
+      'finance.vendor_payment.pay',
+      'finance.expense.reimburse',
+    ),
+    (async (req, res) => {
+      res.json({ data: await payments.depositAccounts(t(req)) });
+    }) satisfies RequestHandler,
+  );
 
   // ─── Booking statement ─────────────────────────────────────────────────────
   r.get(

@@ -19,6 +19,12 @@ export const JOURNAL_SOURCES = [
   'PAYMENT_REVERSAL',
   'BOOKING_CANCEL',
   'REVERSAL',
+  'VENDOR_BILL',
+  'VENDOR_BILL_CANCEL',
+  'VENDOR_PAYMENT',
+  'VENDOR_PAYMENT_REVERSAL',
+  'EXPENSE_CLAIM',
+  'EXPENSE_REIMBURSEMENT',
 ] as const;
 export type JournalSource = (typeof JOURNAL_SOURCES)[number];
 
@@ -60,6 +66,9 @@ export const SYSTEM_ACCOUNTS = {
     type: 'ASSET',
     deposit: false,
   },
+  // Phase 7.5 payables.
+  MATERIALS_INVENTORY: { code: '1400', name: 'Materials inventory', type: 'ASSET', deposit: false },
+  GST_INPUT: { code: '1500', name: 'GST input credit', type: 'ASSET', deposit: false },
   CUSTOMER_ADVANCE: { code: '2100', name: 'Customer advances', type: 'LIABILITY', deposit: false },
   CUSTOMER_DEPOSIT: {
     code: '2150',
@@ -71,6 +80,14 @@ export const SYSTEM_ACCOUNTS = {
   REFUND_PAYABLE: {
     code: '2300',
     name: 'Refunds payable to customers',
+    type: 'LIABILITY',
+    deposit: false,
+  },
+  VENDOR_PAYABLE: { code: '2400', name: 'Payables to vendors', type: 'LIABILITY', deposit: false },
+  TDS_PAYABLE: { code: '2500', name: 'TDS payable', type: 'LIABILITY', deposit: false },
+  STAFF_REIMBURSEMENT_PAYABLE: {
+    code: '2600',
+    name: 'Reimbursements payable to staff',
     type: 'LIABILITY',
     deposit: false,
   },
@@ -89,6 +106,14 @@ export const SYSTEM_ACCOUNTS = {
   },
   TRANSFER_FEE_INCOME: { code: '4300', name: 'Transfer fees', type: 'INCOME', deposit: false },
   GENERAL_EXPENSE: { code: '5100', name: 'General expenses', type: 'EXPENSE', deposit: false },
+  TRAVEL_EXPENSE: { code: '5200', name: 'Travel & conveyance', type: 'EXPENSE', deposit: false },
+  SITE_EXPENSE: { code: '5300', name: 'Site expenses', type: 'EXPENSE', deposit: false },
+  PURCHASE_PRICE_VARIANCE: {
+    code: '5400',
+    name: 'Purchase price differences',
+    type: 'EXPENSE',
+    deposit: false,
+  },
 } as const satisfies Record<
   string,
   { code: string; name: string; type: AccountType; deposit: boolean }
@@ -115,6 +140,12 @@ export const FINANCE_LABELS = {
     PAYMENT_REVERSAL: 'Payment bounced / reversed',
     BOOKING_CANCEL: 'Booking cancelled',
     REVERSAL: 'Reversal',
+    VENDOR_BILL: 'Vendor bill',
+    VENDOR_BILL_CANCEL: 'Vendor bill cancelled',
+    VENDOR_PAYMENT: 'Vendor payment',
+    VENDOR_PAYMENT_REVERSAL: 'Vendor payment reversed',
+    EXPENSE_CLAIM: 'Expense claim approved',
+    EXPENSE_REIMBURSEMENT: 'Expense reimbursed',
   } satisfies Record<JournalSource, string>,
   invoiceStatus: {
     DRAFT: 'Draft',

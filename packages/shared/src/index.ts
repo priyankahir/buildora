@@ -8,6 +8,7 @@ export * from './documents.js';
 export * from './error-codes.js';
 export * from './finance.js';
 export * from './organizations.js';
+export * from './payables.js';
 export * from './permissions.js';
 export * from './plans.js';
 export * from './procurement.js';

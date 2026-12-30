@@ -26,13 +26,29 @@ import { contentDisposition } from './storage/index.js';
 type DocumentsController = ReturnType<typeof createDocumentsController>;
 
 /**
- * /organization/documents — private files (payment proofs, the organization logo).
- * The route guards let in members who could act on SOME file category; the service then
- * applies the exact check of the record the file belongs to (payment project or settings).
+ * /organization/documents — private files (payment proofs, the organization logo, supplier
+ * invoice copies on vendor bills, receipts on expense claims). The route guards let in
+ * members who could act on SOME file category; the service then applies the exact check of
+ * the record the file belongs to (payment project, bill, claim or settings).
  */
 export function documentsRoutes(c: DocumentsController): Router {
-  const manage = () => requireAnyScopedPermission('finance.payment.record', 'org.settings.manage');
-  const view = () => requireAnyScopedPermission('finance.payment.view', 'org.settings.view');
+  const manage = () =>
+    requireAnyScopedPermission(
+      'finance.payment.record',
+      'org.settings.manage',
+      'finance.bill.create',
+      'finance.expense.create',
+    );
+  const view = () =>
+    requireAnyScopedPermission(
+      'finance.payment.view',
+      'org.settings.view',
+      'finance.bill.view',
+      'finance.expense.create',
+      'finance.expense.view',
+      'finance.expense.approve',
+      'finance.expense.reimburse',
+    );
   const r = Router();
   r.get('/', view(), validate({ query: documentListQuerySchema }), c.list);
   r.post('/upload-url', manage(), validate({ body: uploadRequestSchema }), c.requestUpload);

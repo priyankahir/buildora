@@ -20,6 +20,9 @@ export const APPROVAL_ENTITY_TYPES = [
   'STOCK_ADJUSTMENT',
   'PURCHASE_REQUEST',
   'PURCHASE_ORDER',
+  'VENDOR_BILL',
+  'VENDOR_PAYMENT',
+  'EXPENSE_CLAIM',
 ] as const;
 export type ApprovalEntityType = (typeof APPROVAL_ENTITY_TYPES)[number];
 
@@ -28,6 +31,9 @@ export const APPROVAL_DEFAULT_PERMISSION: Record<ApprovalEntityType, PermissionK
   STOCK_ADJUSTMENT: 'inventory.adjust.approve',
   PURCHASE_REQUEST: 'procurement.request.approve',
   PURCHASE_ORDER: 'procurement.po.approve',
+  VENDOR_BILL: 'finance.bill.approve',
+  VENDOR_PAYMENT: 'finance.vendor_payment.approve',
+  EXPENSE_CLAIM: 'finance.expense.approve',
 };
 
 export const APPROVAL_REQUEST_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const;
@@ -48,6 +54,9 @@ export const APPROVAL_LABELS = {
     STOCK_ADJUSTMENT: 'Stock adjustment',
     PURCHASE_REQUEST: 'Purchase request',
     PURCHASE_ORDER: 'Purchase order',
+    VENDOR_BILL: 'Vendor bill',
+    VENDOR_PAYMENT: 'Vendor payment',
+    EXPENSE_CLAIM: 'Expense claim',
   } satisfies Record<ApprovalEntityType, string>,
   requestStatus: {
     PENDING: 'Waiting for approval',

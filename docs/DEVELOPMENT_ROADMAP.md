@@ -1,6 +1,6 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–6 complete (MVP release candidate). Phase 7 in progress: slices 7.1–7.4 done.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–6 complete (MVP release candidate). Phase 7 in progress: slices 7.1–7.5 done.**
 
 Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
 (done)**, **6.3 bookings (done)**, **6.4 finance (done)**, **6.5 PDF documents (+ payment proof
@@ -9,8 +9,33 @@ candidate (done)**.
 
 Phase 7 (operations) is delivered in slices, purchasing first: **7.1 vendors & contractors
 (done)**, **7.2 inventory (items, warehouses, stock ledger) (done)**, **7.3 approvals engine (done)**, **7.4 purchasing
-(request → quotation → purchase order → goods receipt) (done)**, 7.5 vendor bills, vendor payments &
-expenses, 7.6 construction (milestones, work orders, daily site reports, inspections).
+(request → quotation → purchase order → goods receipt) (done)**, **7.5 vendor bills, vendor payments &
+expenses (done)**, 7.6 construction (milestones, work orders, daily site reports, inspections).
+
+Phase 7.5 results: payables and expenses (`modules/payables`, **Finance → Bills, Vendor payments,
+Expenses**), all posting to the general ledger. **Bills against a purchase order** ("Record bill" on
+the order) can charge at most what was received and not billed yet; at the order's rate and GST
+they post at once (Dr Materials inventory, Dr GST input credit, Cr Vendors payable, Cr TDS payable),
+a different rate or GST slab waits for approval and the difference goes to Purchase price variance.
+**Bills without an order** (services, rent, utilities) go to expense accounts and always need
+approval. **TDS** per bill (section and rate on the value before GST): the vendor is owed the total
+minus TDS. A supplier invoice number is accepted once per vendor; an unpaid bill can be cancelled
+with a reversing entry. **Vendor payments** (`VPAY-00001`) pay one or more bills of a vendor, are
+approved before money moves, go by bank transfer only to the vendor's approved bank account, are
+marked paid with the bank reference (posting Dr Vendors payable, Cr bank) and are reversed only by a
+second person; a retried request never prepares a payment twice (Idempotency-Key). **Expense
+claims** (`EXP-00001`): staff list what they spent with receipts attached, approval books the
+expense, and someone else reimburses it from a bank or cash account. Invoice copies and receipts are
+private files following the bill or claim. Two additive migrations (`20270101090000_payables`: six
+tables, five enums, RLS, CHECKs incl. four-eyes, status/immutability triggers, privileges, file links
+on documents, ten new permissions granted to existing Owner roles; `20270101090100_payables_approval_types`:
+three approval document types). Template changes (new organizations): Accountant enters bills,
+prepares and pays vendor payments and reimburses claims; Procurement Manager sees bills. A member
+without demands access who opens Finance now lands on the first finance page they may use. Not yet:
+TDS deposits and returns, CGST/SGST vs IGST split, GST as cost for developers without input credit,
+posting stock issues to project cost in the ledger, vendor advances and debit notes, payables
+ageing report, sample data for payables. 915 automated tests (backend 580, frontend 240, shared 88, end-to-end 7;
+the end-to-end suite was not rerun: payables are not on the MVP path).
 
 Phase 7.4 results: purchasing (`modules/procurement`, **Procurement** screens). Stores and sites
 raise purchase requests (`PR-00001`) for a store, approved through the approvals engine in the

@@ -3,7 +3,7 @@
 import { FileText, SearchX } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   FINANCE_LABELS,
   INVOICE_STATUSES,
@@ -26,6 +26,7 @@ import { formatDate, formatMoney } from '@/lib/format';
 import { useInvoices, type InvoiceFilters } from './api';
 import { InvoiceStatusBadge } from './badges';
 import { errorText } from './errors';
+import { firstFinancePath } from './finance-nav';
 import { useCursorPager } from './pager';
 import { ProjectFilter, ALL_PROJECTS } from './project-filter';
 
@@ -105,11 +106,35 @@ const MIN_QUERY = 2;
 
 /** Demands (invoices) across the projects the member may see, newest first. */
 export function InvoicesList() {
+  const canView = useCanSomewhere('finance.invoice.view');
+  return canView ? <Demands /> : <NoDemandsAccess />;
+}
+
+/** Without demands access, /finance moves on to the first finance page the member may open. */
+function NoDemandsAccess() {
+  const { context, permissionsAnywhere } = useWorkspace();
+  const router = useRouter();
+  const next = firstFinancePath(permissionsAnywhere);
+  const target =
+    next && next !== '/finance' ? workspaceHref(context.organization.slug, next) : null;
+  useEffect(() => {
+    if (target) router.replace(target);
+  }, [router, target]);
+  if (target) return null;
+  return (
+    <EmptyState
+      icon={FileText}
+      title="No access to demands"
+      description="Ask an administrator for the “View invoices and demands” permission."
+    />
+  );
+}
+
+function Demands() {
   const { context } = useWorkspace();
   const router = useRouter();
   const slug = context.organization.slug;
   const orgId = context.organization.id;
-  const canView = useCanSomewhere('finance.invoice.view');
   const overdueId = useId();
 
   const [q, setQ] = useState('');
@@ -127,7 +152,7 @@ export function InvoicesList() {
     }),
     [appliedQ, status, overdue, projectId],
   );
-  const invoices = useInvoices(orgId, filters, pageSize, canView);
+  const invoices = useInvoices(orgId, filters, pageSize);
   const pager = useCursorPager(invoices, EMPTY);
   const filtered = Boolean(appliedQ) || status.length > 0 || overdue || projectId !== ALL_PROJECTS;
   const resetFilters = () => {
@@ -137,16 +162,6 @@ export function InvoicesList() {
     setProjectId(ALL_PROJECTS);
     pager.reset();
   };
-
-  if (!canView) {
-    return (
-      <EmptyState
-        icon={FileText}
-        title="No access to demands"
-        description="Ask an administrator for the “View invoices and demands” permission."
-      />
-    );
-  }
 
   return (
     <div className="space-y-6">

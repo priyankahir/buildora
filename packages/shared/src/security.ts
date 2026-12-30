@@ -157,6 +157,23 @@ export const AUDIT_ACTIONS = [
   'purchase_order.cancelled',
   'purchase_order.closed',
   'goods.received',
+  'vendor_bill.created',
+  'vendor_bill.posted',
+  'vendor_bill.rejected',
+  'vendor_bill.withdrawn',
+  'vendor_bill.cancelled',
+  'vendor_payment.created',
+  'vendor_payment.approved',
+  'vendor_payment.rejected',
+  'vendor_payment.withdrawn',
+  'vendor_payment.cancelled',
+  'vendor_payment.paid',
+  'vendor_payment.reversed',
+  'expense_claim.submitted',
+  'expense_claim.approved',
+  'expense_claim.rejected',
+  'expense_claim.withdrawn',
+  'expense_claim.reimbursed',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -189,6 +206,9 @@ export const AUDIT_ENTITY_TYPES = [
   'purchase_request',
   'quotation',
   'purchase_order',
+  'vendor_bill',
+  'vendor_payment',
+  'expense_claim',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -317,6 +337,23 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'purchase_order.cancelled': 'Purchase order cancelled',
   'purchase_order.closed': 'Purchase order closed',
   'goods.received': 'Goods received',
+  'vendor_bill.created': 'Vendor bill entered',
+  'vendor_bill.posted': 'Vendor bill posted',
+  'vendor_bill.rejected': 'Vendor bill rejected',
+  'vendor_bill.withdrawn': 'Vendor bill withdrawn',
+  'vendor_bill.cancelled': 'Vendor bill cancelled',
+  'vendor_payment.created': 'Vendor payment prepared',
+  'vendor_payment.approved': 'Vendor payment approved',
+  'vendor_payment.rejected': 'Vendor payment rejected',
+  'vendor_payment.withdrawn': 'Vendor payment withdrawn',
+  'vendor_payment.cancelled': 'Vendor payment cancelled',
+  'vendor_payment.paid': 'Vendor payment made',
+  'vendor_payment.reversed': 'Vendor payment reversed',
+  'expense_claim.submitted': 'Expense claim submitted',
+  'expense_claim.approved': 'Expense claim approved',
+  'expense_claim.rejected': 'Expense claim rejected',
+  'expense_claim.withdrawn': 'Expense claim withdrawn',
+  'expense_claim.reimbursed': 'Expense claim reimbursed',
 };
 
 export type AuditValue = string | number | boolean | null | string[];

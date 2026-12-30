@@ -10,6 +10,22 @@ import { cn } from '@/lib/utils';
 const TABS: { label: string; path: string; anyOf: PermissionKey[]; exact?: boolean }[] = [
   { label: 'Demands', path: '/finance', anyOf: ['finance.invoice.view'], exact: true },
   { label: 'Payments', path: '/finance/payments', anyOf: ['finance.payment.view'] },
+  { label: 'Bills', path: '/finance/bills', anyOf: ['finance.bill.view'] },
+  {
+    label: 'Vendor payments',
+    path: '/finance/vendor-payments',
+    anyOf: ['finance.vendor_payment.view'],
+  },
+  {
+    label: 'Expenses',
+    path: '/finance/expenses',
+    anyOf: [
+      'finance.expense.create',
+      'finance.expense.view',
+      'finance.expense.approve',
+      'finance.expense.reimburse',
+    ],
+  },
   { label: 'Journals', path: '/finance/journals', anyOf: ['finance.journal.view'] },
   {
     label: 'Reports',
@@ -22,6 +38,11 @@ const TABS: { label: string; path: string; anyOf: PermissionKey[]; exact?: boole
     anyOf: ['finance.journal.view', 'finance.period.close'],
   },
 ];
+
+/** The first finance page the member may open (for /finance without demands access). */
+export function firstFinancePath(permissions: ReadonlySet<PermissionKey>): string | null {
+  return TABS.find((t) => t.anyOf.some((k) => permissions.has(k)))?.path ?? null;
+}
 
 /** Tabs across the finance pages (only those the member may open; the API enforces). */
 export function FinanceNav() {

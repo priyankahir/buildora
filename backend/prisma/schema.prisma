@@ -184,6 +184,14 @@ model OrganizationMember {
   quotationsRecorded    VendorQuotation[]        @relation("QuotationCreator")
   purchaseOrdersCreated PurchaseOrder[]          @relation("PurchaseOrderCreator")
 
+  vendorBillsCreated     VendorBill[]    @relation("VendorBillCreator")
+  vendorBillsCancelled   VendorBill[]    @relation("VendorBillCanceller")
+  vendorPaymentsCreated  VendorPayment[] @relation("VendorPaymentCreator")
+  vendorPaymentsPaid     VendorPayment[] @relation("VendorPaymentPayer")
+  vendorPaymentsReversed VendorPayment[] @relation("VendorPaymentReverser")
+  expenseClaims          ExpenseClaim[]  @relation("ExpenseClaimant")
+  expenseReimbursements  ExpenseClaim[]  @relation("ExpenseReimburser")
+
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
   @@index([userId, status])
@@ -319,6 +327,9 @@ model Project {
   approvalRequests  ApprovalRequest[]
   purchaseRequests  PurchaseRequest[]
   purchaseOrders    PurchaseOrder[]
+
+  vendorBills   VendorBill[]
+  expenseClaims ExpenseClaim[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -1135,6 +1146,10 @@ model Account {
   lines    JournalEntryLine[]
   payments Payment[]
 
+  billLines          VendorBillLine[]
+  vendorPaymentsFrom VendorPayment[]
+  reimbursementsFrom ExpenseClaim[]
+
   @@unique([organizationId, code])
   @@unique([organizationId, systemKey])
   @@unique([organizationId, id])
@@ -1175,6 +1190,13 @@ model JournalEntry {
   createdBy  OrganizationMember  @relation("JournalCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   postedBy   OrganizationMember? @relation("JournalPoster", fields: [organizationId, postedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   lines      JournalEntryLine[]
+
+  vendorBills             VendorBill[]    @relation("VendorBillJournal")
+  vendorBillCancellations VendorBill[]    @relation("VendorBillCancelJournal")
+  vendorPayments          VendorPayment[] @relation("VendorPaymentJournal")
+  vendorPaymentReversals  VendorPayment[] @relation("VendorPaymentReversalJournal")
+  expenseClaims           ExpenseClaim[]  @relation("ExpenseClaimJournal")
+  expenseReimbursements   ExpenseClaim[]  @relation("ExpenseReimbursementJournal")
 
   @@unique([organizationId, entryNumber])
   @@unique([organizationId, reversalOfId])
@@ -1393,11 +1415,15 @@ model Receipt {
 enum DocumentEntityType {
   PAYMENT
   ORGANIZATION
+  VENDOR_BILL
+  EXPENSE_CLAIM
 }
 
 enum DocumentCategory {
   PAYMENT_PROOF
   ORGANIZATION_LOGO
+  VENDOR_BILL_COPY
+  EXPENSE_RECEIPT
 }
 
 enum DocumentStatus {
@@ -1426,6 +1452,9 @@ model Document {
   category           DocumentCategory
   /// Set exactly when entity_type = PAYMENT (for ORGANIZATION the entity is the org).
   paymentId          String?            @map("payment_id") @db.Uuid
+  /// Set exactly when entity_type = VENDOR_BILL / EXPENSE_CLAIM (Phase 7.5).
+  vendorBillId       String?            @map("vendor_bill_id") @db.Uuid
+  expenseClaimId     String?            @map("expense_claim_id") @db.Uuid
   fileName           String             @map("file_name") @db.VarChar(200)
   contentType        String             @map("content_type") @db.VarChar(100)
   sizeBytes          BigInt             @map("size_bytes")
@@ -1441,13 +1470,17 @@ model Document {
   deletedAt          DateTime?          @map("deleted_at") @db.Timestamptz(3)
   deletedByMemberId  String?            @map("deleted_by_member_id") @db.Uuid
 
-  payment    Payment?              @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  uploadedBy OrganizationMember    @relation("DocumentUploader", fields: [organizationId, uploadedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  deletedBy  OrganizationMember?   @relation("DocumentDeleter", fields: [organizationId, deletedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  logoOfOrgs OrganizationProfile[]
+  payment      Payment?              @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  vendorBill   VendorBill?           @relation(fields: [organizationId, vendorBillId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  expenseClaim ExpenseClaim?         @relation(fields: [organizationId, expenseClaimId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  uploadedBy   OrganizationMember    @relation("DocumentUploader", fields: [organizationId, uploadedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  deletedBy    OrganizationMember?   @relation("DocumentDeleter", fields: [organizationId, deletedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  logoOfOrgs   OrganizationProfile[]
 
   @@unique([organizationId, id])
   @@index([organizationId, paymentId, category])
+  @@index([organizationId, vendorBillId, category])
+  @@index([organizationId, expenseClaimId, category])
   @@index([organizationId, entityType, category])
   @@index([organizationId, uploadedByMemberId])
   @@index([organizationId, deletedByMemberId])
@@ -1819,6 +1852,9 @@ model Vendor {
   quotations     VendorQuotation[]
   purchaseOrders PurchaseOrder[]
 
+  bills          VendorBill[]
+  vendorPayments VendorPayment[]
+
   @@unique([organizationId, vendorCode])
   @@unique([organizationId, id])
   @@index([organizationId, archivedAt])
@@ -1863,6 +1899,8 @@ model VendorBankAccount {
   requestedBy OrganizationMember  @relation("VendorBankRequester", fields: [organizationId, requestedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   decidedBy   OrganizationMember? @relation("VendorBankDecider", fields: [organizationId, decidedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
 
+  vendorPayments VendorPayment[]
+
   @@unique([organizationId, id])
   @@index([organizationId, vendorId])
   @@map("vendor_bank_accounts")
@@ -1895,6 +1933,8 @@ model InventoryItem {
   purchaseRequestLines PurchaseRequestLine[]
   quotationLines       VendorQuotationLine[]
   purchaseOrderLines   PurchaseOrderLine[]
+
+  billLines VendorBillLine[]
 
   @@unique([organizationId, itemCode])
   @@unique([organizationId, id])
@@ -2087,6 +2127,9 @@ enum ApprovalEntityType {
   STOCK_ADJUSTMENT
   PURCHASE_REQUEST
   PURCHASE_ORDER
+  VENDOR_BILL
+  VENDOR_PAYMENT
+  EXPENSE_CLAIM
 }
 
 /// Who approves a document type from an amount (optionally for one project). Archived, never deleted.
@@ -2372,6 +2415,8 @@ model PurchaseOrder {
   lines     PurchaseOrderLine[]
   receipts  StockDocument[]
 
+  bills VendorBill[]
+
   @@unique([organizationId, poNumber])
   @@unique([organizationId, id])
   @@index([organizationId, status])
@@ -2398,8 +2443,266 @@ model PurchaseOrderLine {
   item         InventoryItem       @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   receiptLines StockDocumentLine[]
 
+  billLines VendorBillLine[]
+
   @@unique([organizationId, orderId, lineNo])
   @@unique([organizationId, orderId, requestLineId])
   @@unique([organizationId, id])
   @@map("purchase_order_lines")
+}
+
+// ─── Payables (Phase 7.5) ────────────────────────────────────────────────────────
+
+enum VendorBillKind {
+  PURCHASE_ORDER
+  DIRECT
+}
+
+enum VendorBillStatus {
+  PENDING_APPROVAL
+  POSTED
+  PARTIALLY_PAID
+  PAID
+  REJECTED
+  CANCELLED
+}
+
+enum VendorPaymentStatus {
+  PENDING_APPROVAL
+  APPROVED
+  PAID
+  REJECTED
+  CANCELLED
+  REVERSED
+}
+
+enum ExpenseClaimStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REIMBURSED
+  REJECTED
+  CANCELLED
+}
+
+enum ExpenseCategory {
+  TRAVEL
+  LOCAL_CONVEYANCE
+  FUEL
+  LODGING
+  FOOD
+  SITE_EXPENSE
+  COMMUNICATION
+  OFFICE_SUPPLIES
+  OTHER
+}
+
+/// A supplier's invoice entered as a bill: against a purchase order (three-way match) or
+/// direct (expense accounts). Posted to the ledger when matched or approved.
+model VendorBill {
+  id                         String           @id @default(uuid(7)) @db.Uuid
+  organizationId             String           @map("organization_id") @db.Uuid
+  /// BILL-00001, gapless.
+  billNumber                 String           @map("bill_number") @db.VarChar(20)
+  kind                       VendorBillKind
+  status                     VendorBillStatus
+  vendorId                   String           @map("vendor_id") @db.Uuid
+  supplierInvoiceNumber      String           @map("supplier_invoice_number") @db.VarChar(50)
+  invoiceDate                DateTime         @map("invoice_date") @db.Date
+  dueDate                    DateTime?        @map("due_date") @db.Date
+  purchaseOrderId            String?          @map("purchase_order_id") @db.Uuid
+  projectId                  String?          @map("project_id") @db.Uuid
+  taxableValue               Decimal          @map("taxable_value") @db.Decimal(18, 2)
+  gstAmount                  Decimal          @map("gst_amount") @db.Decimal(18, 2)
+  total                      Decimal          @db.Decimal(18, 2)
+  /// 194C, 194J … (packages/shared/src/payables.ts); null = no TDS.
+  tdsSection                 String?          @map("tds_section") @db.VarChar(10)
+  tdsRate                    Decimal          @default(0) @map("tds_rate") @db.Decimal(5, 2)
+  tdsAmount                  Decimal          @default(0) @map("tds_amount") @db.Decimal(18, 2)
+  /// What the vendor is owed: total − TDS.
+  payableAmount              Decimal          @map("payable_amount") @db.Decimal(18, 2)
+  paidAmount                 Decimal          @default(0) @map("paid_amount") @db.Decimal(18, 2)
+  /// Why it needed approval (null = matched the order and posted at once).
+  approvalReason             String?          @map("approval_reason") @db.VarChar(300)
+  notes                      String?          @db.VarChar(500)
+  journalEntryId             String?          @map("journal_entry_id") @db.Uuid
+  cancellationJournalEntryId String?          @map("cancellation_journal_entry_id") @db.Uuid
+  createdByMemberId          String           @map("created_by_member_id") @db.Uuid
+  decidedAt                  DateTime?        @map("decided_at") @db.Timestamptz(3)
+  rejectionReason            String?          @map("rejection_reason") @db.VarChar(500)
+  cancelReason               String?          @map("cancel_reason") @db.VarChar(300)
+  cancelledByMemberId        String?          @map("cancelled_by_member_id") @db.Uuid
+  version                    Int              @default(1)
+  createdAt                  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vendor              Vendor                    @relation(fields: [organizationId, vendorId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseOrder       PurchaseOrder?            @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project             Project?                  @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  journalEntry        JournalEntry?             @relation("VendorBillJournal", fields: [organizationId, journalEntryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  cancellationJournal JournalEntry?             @relation("VendorBillCancelJournal", fields: [organizationId, cancellationJournalEntryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy           OrganizationMember        @relation("VendorBillCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  cancelledBy         OrganizationMember?       @relation("VendorBillCanceller", fields: [organizationId, cancelledByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines               VendorBillLine[]
+  allocations         VendorPaymentAllocation[]
+  documents           Document[]
+
+  @@unique([organizationId, billNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@index([organizationId, vendorId])
+  @@index([organizationId, purchaseOrderId])
+  @@map("vendor_bills")
+}
+
+/// A bill line: a purchase order line (item, quantity, rate) or an expense line.
+model VendorBillLine {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  billId         String   @map("bill_id") @db.Uuid
+  lineNo         Int      @map("line_no")
+  orderLineId    String?  @map("order_line_id") @db.Uuid
+  itemId         String?  @map("item_id") @db.Uuid
+  description    String?  @db.VarChar(200)
+  accountId      String?  @map("account_id") @db.Uuid
+  quantity       Decimal? @db.Decimal(18, 3)
+  rate           Decimal? @db.Decimal(18, 4)
+  gstRate        Decimal  @map("gst_rate") @db.Decimal(5, 2)
+  taxableValue   Decimal  @map("taxable_value") @db.Decimal(18, 2)
+  gstAmount      Decimal  @map("gst_amount") @db.Decimal(18, 2)
+
+  bill      VendorBill         @relation(fields: [organizationId, billId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  orderLine PurchaseOrderLine? @relation(fields: [organizationId, orderLineId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  item      InventoryItem?     @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  account   Account?           @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, billId, lineNo])
+  @@unique([organizationId, id])
+  @@index([organizationId, orderLineId])
+  @@index([organizationId, itemId])
+  @@index([organizationId, accountId])
+  @@map("vendor_bill_lines")
+}
+
+/// Money paid to a vendor against posted bills: approved, then marked as paid (posted).
+model VendorPayment {
+  id                     String              @id @default(uuid(7)) @db.Uuid
+  organizationId         String              @map("organization_id") @db.Uuid
+  /// VPAY-00001, gapless.
+  paymentNumber          String              @map("payment_number") @db.VarChar(20)
+  /// Client-generated key: retrying the same request never prepares the payment twice.
+  idempotencyKey         String              @map("idempotency_key") @db.Uuid
+  status                 VendorPaymentStatus
+  vendorId               String              @map("vendor_id") @db.Uuid
+  mode                   PaymentMode
+  paidFromAccountId      String              @map("paid_from_account_id") @db.Uuid
+  /// The vendor's ACTIVE bank account when prepared (bank transfers only).
+  vendorBankAccountId    String?             @map("vendor_bank_account_id") @db.Uuid
+  amount                 Decimal             @db.Decimal(18, 2)
+  paymentDate            DateTime?           @map("payment_date") @db.Date
+  referenceNumber        String?             @map("reference_number") @db.VarChar(60)
+  notes                  String?             @db.VarChar(500)
+  journalEntryId         String?             @map("journal_entry_id") @db.Uuid
+  reversalJournalEntryId String?             @map("reversal_journal_entry_id") @db.Uuid
+  createdByMemberId      String              @map("created_by_member_id") @db.Uuid
+  decidedAt              DateTime?           @map("decided_at") @db.Timestamptz(3)
+  paidByMemberId         String?             @map("paid_by_member_id") @db.Uuid
+  paidAt                 DateTime?           @map("paid_at") @db.Timestamptz(3)
+  reversedByMemberId     String?             @map("reversed_by_member_id") @db.Uuid
+  statusReason           String?             @map("status_reason") @db.VarChar(500)
+  version                Int                 @default(1)
+  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vendor          Vendor                    @relation(fields: [organizationId, vendorId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  paidFrom        Account                   @relation(fields: [organizationId, paidFromAccountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  bankAccount     VendorBankAccount?        @relation(fields: [organizationId, vendorBankAccountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  journalEntry    JournalEntry?             @relation("VendorPaymentJournal", fields: [organizationId, journalEntryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversalJournal JournalEntry?             @relation("VendorPaymentReversalJournal", fields: [organizationId, reversalJournalEntryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy       OrganizationMember        @relation("VendorPaymentCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  paidBy          OrganizationMember?       @relation("VendorPaymentPayer", fields: [organizationId, paidByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  reversedBy      OrganizationMember?       @relation("VendorPaymentReverser", fields: [organizationId, reversedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  allocations     VendorPaymentAllocation[]
+
+  @@unique([organizationId, paymentNumber])
+  @@unique([organizationId, idempotencyKey])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@index([organizationId, vendorId])
+  @@map("vendor_payments")
+}
+
+/// How much of a vendor payment goes to each bill.
+model VendorPaymentAllocation {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  paymentId      String  @map("payment_id") @db.Uuid
+  billId         String  @map("bill_id") @db.Uuid
+  amount         Decimal @db.Decimal(18, 2)
+
+  payment VendorPayment @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  bill    VendorBill    @relation(fields: [organizationId, billId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, paymentId, billId])
+  @@unique([organizationId, id])
+  @@index([organizationId, billId])
+  @@map("vendor_payment_allocations")
+}
+
+/// A member's claim for money they spent: approved (posted), then reimbursed (posted).
+model ExpenseClaim {
+  id                          String             @id @default(uuid(7)) @db.Uuid
+  organizationId              String             @map("organization_id") @db.Uuid
+  /// EXP-00001, gapless.
+  claimNumber                 String             @map("claim_number") @db.VarChar(20)
+  status                      ExpenseClaimStatus
+  title                       String             @db.VarChar(150)
+  projectId                   String?            @map("project_id") @db.Uuid
+  claimantMemberId            String             @map("claimant_member_id") @db.Uuid
+  total                       Decimal            @db.Decimal(18, 2)
+  notes                       String?            @db.VarChar(500)
+  journalEntryId              String?            @map("journal_entry_id") @db.Uuid
+  decidedAt                   DateTime?          @map("decided_at") @db.Timestamptz(3)
+  rejectionReason             String?            @map("rejection_reason") @db.VarChar(500)
+  reimbursementDate           DateTime?          @map("reimbursement_date") @db.Date
+  reimbursementMode           PaymentMode?       @map("reimbursement_mode")
+  reimbursementReference      String?            @map("reimbursement_reference") @db.VarChar(60)
+  paidFromAccountId           String?            @map("paid_from_account_id") @db.Uuid
+  reimbursedByMemberId        String?            @map("reimbursed_by_member_id") @db.Uuid
+  reimbursedAt                DateTime?          @map("reimbursed_at") @db.Timestamptz(3)
+  reimbursementJournalEntryId String?            @map("reimbursement_journal_entry_id") @db.Uuid
+  version                     Int                @default(1)
+  createdAt                   DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                   DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project              Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  claimant             OrganizationMember  @relation("ExpenseClaimant", fields: [organizationId, claimantMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  reimbursedBy         OrganizationMember? @relation("ExpenseReimburser", fields: [organizationId, reimbursedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  paidFrom             Account?            @relation(fields: [organizationId, paidFromAccountId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  journalEntry         JournalEntry?       @relation("ExpenseClaimJournal", fields: [organizationId, journalEntryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  reimbursementJournal JournalEntry?       @relation("ExpenseReimbursementJournal", fields: [organizationId, reimbursementJournalEntryId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines                ExpenseClaimLine[]
+  documents            Document[]
+
+  @@unique([organizationId, claimNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@index([organizationId, claimantMemberId])
+  @@map("expense_claims")
+}
+
+model ExpenseClaimLine {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  claimId        String          @map("claim_id") @db.Uuid
+  lineNo         Int             @map("line_no")
+  expenseDate    DateTime        @map("expense_date") @db.Date
+  category       ExpenseCategory
+  description    String          @db.VarChar(200)
+  amount         Decimal         @db.Decimal(18, 2)
+
+  claim ExpenseClaim @relation(fields: [organizationId, claimId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, claimId, lineNo])
+  @@unique([organizationId, id])
+  @@map("expense_claim_lines")
 }

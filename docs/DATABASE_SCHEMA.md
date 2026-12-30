@@ -404,7 +404,9 @@ Migration `20261230090000_documents_pdfs`.
   `rejection_reason`, `sha256` (required once AVAILABLE), uploader, `upload_expires_at`, soft
   delete (`deleted_at` + `deleted_by_member_id`, set together). CHECKs tie category to entity type.
   Partial unique index `documents_one_current_logo` allows one current logo per organization. The
-  app role has no DELETE.
+  app role has no DELETE. Later phases add entity types with their own FK column the same way
+  (Phase 7.5: `VENDOR_BILL` → `vendor_bill_id` with category `VENDOR_BILL_COPY`, `EXPENSE_CLAIM` →
+  `expense_claim_id` with `EXPENSE_RECEIPT`).
 - **`organization_profiles`** (1:1 with `organizations`, PK = `organization_id`): address, phone,
   email, website, RERA number, bank account name/bank/number/IFSC/branch, letter footer,
   `logo_document_id` (composite FK to `documents`), `version` (optimistic locking; 0 until first
@@ -442,6 +444,28 @@ TRANSFER_IN, ADJUSTMENT, RETURN`, `quantity NUMERIC(18,3)` signed, `unit_cost`, 
 document). `stock_balances (organization_id, warehouse_id, item_id, quantity)` is maintained in
 the same transaction with `SELECT … FOR UPDATE`, with `CHECK (quantity >= 0)` unless the org
 allows negative stock. Balances can always be rebuilt from the ledger.
+
+### 5.10 Payables and expense claims (as built in Phase 7.5)
+
+Migrations `20270101090000_payables` (tables, RLS, CHECKs, triggers, grants, permissions) and
+`20270101090100_payables_approval_types` (three new `ApprovalEntityType` values; a separate
+migration because Postgres cannot use a new enum value in the transaction that adds it).
+
+- **`vendor_bills`**: `kind` PURCHASE_ORDER (needs `purchase_order_id`) or DIRECT (none), supplier
+  invoice number + date, due date (≥ invoice date), taxable / GST / total, `tds_section` +
+  `tds_rate` (0–30, both or neither) + `tds_amount`, `payable_amount` = total − TDS (CHECK),
+  `paid_amount` (0…payable; equal when PAID, CHECK), `journal_entry_id` (required once posted) and
+  `cancellation_journal_id`. Trigger: only the status paths of §4, amounts and links frozen, ledger
+  links set once. **`vendor_bill_lines`**: an order line, item, quantity and rate (with the order's
+  rate/GST copied for comparison) or a description + expense account; append-only.
+- **`vendor_payments`** + **`vendor_payment_allocations`** (bill, amount > 0; append-only): mode,
+  paid-from account, vendor bank account, `idempotency_key` (unique per org), payment date and
+  reference once paid, `paid_by` / `reversed_by` (CHECK: different people), journal and
+  reversal journal.
+- **`expense_claims`** + **`expense_claim_lines`**: claimant, project, total, approval journal,
+  reimbursement fields set together (CHECK), `reimbursed_by` ≠ claimant (CHECK).
+- The app role may INSERT and UPDATE headers (triggers guard what changes), only INSERT lines and
+  allocations, and DELETE nothing.
 
 ## 6. Table catalogue (ownership and policies)
 
@@ -481,8 +505,10 @@ permission), S = soft/archive, N = never deleted (reverse/cancel only).
 | Finance | fiscal_years, accounts | ✓ | – | ✓ | ✓ | N (years closed, accounts deactivated) | (org, start_date), (org, code), (org, system_key) |
 | | journal_entries, journal_entry_lines | ✓ | line tags | ✓ | ✓ | N (posted immutable by trigger; draft lines replaceable) | (org, entry_number), (org, reversal_of_id) |
 | | invoices, invoice_items, payments, payment_allocations, receipts | ✓ | ✓ | ✓ | ✓ | N (cancelled / bounced / reversed; allocations get reversed_at; receipts insert-only) | (org, number), (org, idempotency_key), one receipt per payment |
-| | expenses, expense_categories, tax_rates | ✓ | opt | ✓ | ✓ | N / S | – |
-| | vendor_bills, vendor_payments, vendor_payment_allocations | ✓ | opt | ✓ | ✓ | N | (org, number) |
+| | vendor_bills (+ vendor_bill_lines: an order line at a rate, or an expense account; Phase 7.5): kind PURCHASE_ORDER/DIRECT, TDS section + rate, payable = total − TDS, paid amount, journal / cancellation journal | ✓ | opt | ✓ | ✓ | N (status paths, frozen amounts and ledger links set once by trigger; lines append-only; payable/paid bounds by CHECK) | (org, bill_number); (org, vendor, lower(supplier_invoice_number)) among bills not rejected/cancelled |
+| | vendor_payments (+ vendor_payment_allocations: bill, amount; 7.5): mode, paid-from account, vendor bank account (ACTIVE when paid), idempotency key, paid/reversed by (CHECK: different people) | ✓ | opt | ✓ | ✓ | N (trigger; allocations append-only) | (org, payment_number), (org, idempotency_key) |
+| | expense_claims (+ expense_claim_lines: date, category, description, amount; 7.5): claimant, approval journal, reimbursement (date, mode, paid-from, by — never the claimant, CHECK) | ✓ | opt | ✓ | ✓ | N (trigger; lines append-only) | (org, claim_number) |
+| | expenses, expense_categories, tax_rates (later; claims cover staff expenses) | ✓ | opt | ✓ | ✓ | N / S | – |
 | | document_sequences | ✓ | – | – | – | N | PK |
 | Procurement | purchase_requests (+ purchase_request_lines, one per item), vendor_quotations (+ vendor_quotation_lines: rate, GST slab), purchase_orders (+ purchase_order_lines: quantity, rate, GST slab, taxable value, GST; Phase 7.4). Goods receipts are `stock_documents` of type RECEIPT with `purchase_order_id`, `delivery_note`, and lines with `purchase_order_line_id`, `rejected_quantity` | ✓ | opt | ✓ | ✓ | N (status paths and frozen fields by trigger; lines append-only) | (org, request_number), (org, quotation_number), (org, po_number) |
 | Inventory | warehouses (central or site store of one project), inventory_items (unit, reorder level; Phase 7.2) | ✓ | opt | – | ✓ | S (archived) | (org, code), (org, item_code), lower(name) among active items |

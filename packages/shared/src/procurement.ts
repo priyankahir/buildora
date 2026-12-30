@@ -1,6 +1,7 @@
 import * as yup from 'yup';
 import type { ApprovalRequestDto } from './approvals.js';
 import type { MemberRefDto } from './customers.js';
+import type { BillStatus } from './payables.js';
 import { isoDate, optionalText } from './projects.js';
 import type { StockUnit } from './stock.js';
 import { quantityString, unitCostString, uuidString } from './validation.js';
@@ -337,6 +338,8 @@ export interface PurchaseOrderLineDto {
   total: string;
   receivedQuantity: string;
   rejectedQuantity: string;
+  /** On vendor bills not rejected or cancelled (Phase 7.5). */
+  billedQuantity: string;
 }
 
 export interface PurchaseOrderDto {
@@ -377,4 +380,14 @@ export interface PurchaseOrderDetailDto extends PurchaseOrderDto {
   lines: PurchaseOrderLineDto[];
   approval: ApprovalRequestDto | null;
   receipts: PurchaseOrderReceiptDto[];
+  /** Vendor bills against this order; null without `finance.bill.view`. */
+  bills: PurchaseOrderBillDto[] | null;
+}
+
+export interface PurchaseOrderBillDto {
+  id: string;
+  billNumber: string;
+  supplierInvoiceNumber: string;
+  status: BillStatus;
+  total: string;
 }

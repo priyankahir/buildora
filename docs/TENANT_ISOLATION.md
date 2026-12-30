@@ -59,6 +59,19 @@ Implementation map:
   item. Proof: `backend/src/modules/procurement/__tests__/procurement.integration.test.ts` (the other
   organization lists nothing, gets 404 on requests and orders, and cannot order from this
   organization's request).
+- Phase 7.5: `vendor_bills`, `vendor_bill_lines`, `vendor_payments`,
+  `vendor_payment_allocations`, `expense_claims` and `expense_claim_lines` use the standard policy
+  and composite FKs (vendor → `vendors`, order and order line → `purchase_orders` /
+  `purchase_order_lines`, item → `inventory_items`, accounts → `accounts`, journals →
+  `journal_entries`, bank account → `vendor_bank_accounts`, project → `projects`, members →
+  `organization_members`, lines and allocations → their header and bill, all as
+  `(organization_id, id)`), so a bill can never match another organization's order and a payment
+  can never pay another organization's bill or go to its bank account. `documents` gains
+  `vendor_bill_id` / `expense_claim_id` the same way. Proof:
+  `backend/src/modules/payables/__tests__/payables.integration.test.ts` (the other organization
+  lists no bills, payments or claims and gets 404 on each) and the generic RLS check in
+  `database/__tests__/tenant-isolation.integration.test.ts`, which finds every table with
+  `organization_id`.
 - Phase 7.3: `approval_rules`, `approval_rule_steps`, `approval_requests` and
   `approval_request_steps` use the standard policy and composite FKs (rule steps and request steps →
   `roles`, project → `projects`, requester, creator and actor → `organization_members`, all as

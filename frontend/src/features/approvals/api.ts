@@ -24,10 +24,15 @@ export const approvalKeys = {
 };
 
 /** The area whose documents an approval decides (refreshed after a decision). */
-const ENTITY_ROOT: Record<ApprovalEntityType, (orgId: string) => readonly string[]> = {
-  STOCK_ADJUSTMENT: tenantKeys.stock,
-  PURCHASE_REQUEST: tenantKeys.procurement,
-  PURCHASE_ORDER: tenantKeys.procurement,
+/** What a decision on each kind of document can change (refreshed after deciding). */
+const ENTITY_ROOTS: Record<ApprovalEntityType, ((orgId: string) => readonly string[])[]> = {
+  STOCK_ADJUSTMENT: [tenantKeys.stock],
+  PURCHASE_REQUEST: [tenantKeys.procurement],
+  PURCHASE_ORDER: [tenantKeys.procurement],
+  // Bills post to the ledger and change what is billed on purchase orders.
+  VENDOR_BILL: [tenantKeys.payables, tenantKeys.procurement, tenantKeys.finance],
+  VENDOR_PAYMENT: [tenantKeys.payables],
+  EXPENSE_CLAIM: [tenantKeys.payables, tenantKeys.finance],
 };
 
 type Page<T> = { data: T[]; meta: CursorPageMeta };
@@ -70,7 +75,7 @@ export function useDecideApproval(orgId: string, entityType: ApprovalEntityType)
       }),
     invalidates: [
       approvalKeys.all(orgId),
-      ENTITY_ROOT[entityType](orgId),
+      ...ENTITY_ROOTS[entityType].map((root) => root(orgId)),
       tenantKeys.dashboard(orgId),
       tenantKeys.auditLogs(orgId),
     ],

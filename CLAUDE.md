@@ -6,8 +6,20 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 ## Current phase
 
 Phase 0 approved (2026-12-25). **Phases 1–6 complete (MVP release candidate). Phase 7 (operations)
-in progress, purchasing first: 7.1 vendors & contractors, 7.2 inventory, 7.3 approvals engine and
-7.4 purchasing done;** next 7.5 payables & expenses, 7.6 construction.
+in progress, purchasing first: 7.1 vendors & contractors, 7.2 inventory, 7.3 approvals engine,
+7.4 purchasing and 7.5 payables & expenses done;** next 7.6 construction.
+
+Payables patterns (Phase 7.5, `modules/payables`):
+- Bills, vendor payments and expense claims are organization-wide (`finance.bill.*`,
+  `finance.vendor_payment.*`, `finance.expense.*`); claims are seen by the claimant, or by
+  `finance.expense.view|approve|reimburse` (`canSeeClaim`) → else 404.
+- A PO bill locks the purchase order row first; billable = accepted (receipt lines) − billed
+  (`billedByOrderLine`, open bill statuses). Order rate/GST → posted at once; anything else, and
+  every direct bill, through `openApproval`. Outstanding = payable − paid − held (`heldByBill`).
+- Every posting is `postEntry`/`reverseEntry` with a payables source type and the system accounts
+  in `SYSTEM_ACCOUNTS` (1400, 1500, 2400–2600, 5200–5400). Payments lock bills in id order, need an
+  `Idempotency-Key`, and bank modes need the vendor's ACTIVE bank account (again when paid).
+- Four eyes: reverse ≠ marked paid; reimburse ≠ claimant (service + CHECK).
 
 Purchasing patterns (Phase 7.4, `modules/procurement`):
 - Requests follow their project (`holdsForRequest`/`requestVisibilityWhere`, requester always sees

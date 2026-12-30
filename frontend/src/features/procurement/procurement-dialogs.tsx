@@ -45,7 +45,7 @@ import { quantityGreater, remainingToOrder, subtractQuantity, trimDecimal } from
 export const gstOptions = GST_RATES.map((r) => ({ value: r, label: `${r}%` }));
 
 /** Server field paths use "lines[0].rate"; React Hook Form uses "lines.0.rate". */
-function useServerErrors<T extends FieldValues>(form: UseFormReturn<T>) {
+export function useServerErrors<T extends FieldValues>(form: UseFormReturn<T>) {
   const [formError, setFormError] = useState<string | null>(null);
   const handle = (e: unknown, fallback: string) => {
     if (!(e instanceof ApiError) || e.details.length === 0) {
@@ -55,7 +55,7 @@ function useServerErrors<T extends FieldValues>(form: UseFormReturn<T>) {
     const rest: string[] = [];
     for (const d of e.details) {
       const path = (d.field ?? '').replace(/\[(\d+)\]/g, '.$1');
-      if (path && (path.startsWith('lines.') || path in form.getValues())) {
+      if (path && (path.split('.')[0] ?? '') in form.getValues()) {
         form.setError(path as FieldPath<T>, { type: 'server', message: d.message });
       } else {
         rest.push(d.message);
@@ -66,7 +66,7 @@ function useServerErrors<T extends FieldValues>(form: UseFormReturn<T>) {
   return { formError, setFormError, handle };
 }
 
-function LinesError({ message }: { message: string | undefined }) {
+export function LinesError({ message }: { message: string | undefined }) {
   return message ? (
     <p role="alert" className="text-xs text-danger-text">
       {message}
@@ -74,7 +74,7 @@ function LinesError({ message }: { message: string | undefined }) {
   ) : null;
 }
 
-function RemoveLine({
+export function RemoveLine({
   index,
   disabled,
   onRemove,

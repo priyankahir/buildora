@@ -47,6 +47,9 @@ const DEFAULT_TEXT: Record<ApprovalEntityType, string> = {
   STOCK_ADJUSTMENT: 'one person with “Approve stock adjustments”',
   PURCHASE_REQUEST: 'one person with “Approve purchase requests”',
   PURCHASE_ORDER: 'one person with “Approve purchase orders”',
+  VENDOR_BILL: 'one person with “Approve vendor bills”',
+  VENDOR_PAYMENT: 'one person with “Approve vendor payments”',
+  EXPENSE_CLAIM: 'one person with “Approve expenses”',
 };
 
 const typeOptions = APPROVAL_ENTITY_TYPES.map((t) => ({

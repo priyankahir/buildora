@@ -8,6 +8,7 @@ import type {
   LedgerDto,
   TrialBalanceDto,
 } from '@buildora/shared';
+import { SYSTEM_ACCOUNTS } from '@buildora/shared';
 import { withTenant, type TenantTx } from '../../../database/tenant.js';
 import {
   addMember,
@@ -112,11 +113,11 @@ describe.skipIf(!hasTestDatabase)('finance ledger (API + database)', () => {
       for (const r of results) expect(r.status, JSON.stringify(r.body)).toBe(200);
       const accounts = data<AccountDto[]>(results[0]!);
       const system = accounts.filter((a) => a.systemKey);
-      expect(system).toHaveLength(12);
+      expect(system).toHaveLength(Object.keys(SYSTEM_ACCOUNTS).length);
       chart = Object.fromEntries(system.map((a) => [a.systemKey as string, a]));
       expect(chart['BANK']).toMatchObject({ code: '1200', type: 'ASSET', isDepositAccount: true });
       const again = data<AccountDto[]>(await as('acct').get('/accounts'));
-      expect(again.filter((a) => a.systemKey)).toHaveLength(12);
+      expect(again.filter((a) => a.systemKey)).toHaveLength(Object.keys(SYSTEM_ACCOUNTS).length);
     });
 
     it('managing accounts: unique codes, parent rules, system account protections', async () => {

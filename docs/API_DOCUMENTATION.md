@@ -407,7 +407,8 @@ One engine for documents that need approval: stock adjustments now, purchase req
 in 7.4, vendor bills in 7.5. A document sent for approval gets an **approval request**; its steps
 come from the matching **approval rule** (copied, so editing a rule never changes a request already
 waiting). Without a rule there is one step: anyone with the type's approve permission
-(`inventory.adjust.approve`, `procurement.request.approve`, `procurement.po.approve`).
+(`inventory.adjust.approve`, `procurement.request.approve`, `procurement.po.approve`; from 7.5
+`finance.bill.approve`, `finance.vendor_payment.approve`, `finance.expense.approve`).
 
 | Method & path | Permission | Notes |
 | --- | --- | --- |
@@ -460,6 +461,46 @@ documents now carry `purchaseOrder { id, poNumber, vendor }`, `deliveryNote` and
 `rejectedQuantity`. Audit actions: `purchase_request.created|approved|rejected|withdrawn|closed`,
 `quotation.recorded|cancelled`, `purchase_order.created|approved|rejected|withdrawn|issued|cancelled|closed`,
 `goods.received`.
+
+### Added in Phase 7.5 (payables & expenses)
+
+Under `/organization/payables`; all organization-wide. Every amount is posted to the general
+ledger through `postEntry` (system accounts are created on first use: Materials inventory 1400,
+GST input credit 1500, Vendors payable 2400, TDS payable 2500, Staff reimbursements payable 2600,
+Travel 5200, Site expenses 5300, Purchase price variance 5400).
+
+| Method & path | Permission | Notes |
+| --- | --- | --- |
+| `GET /payables/bills` | `finance.bill.view` | `?status=(a status, or PAYABLE = posted with something left to pay)&vendorId=&purchaseOrderId=&q=(bill or supplier invoice number)&cursor=&pageSize`. Each bill has `payableAmount` (total − TDS), `paidAmount` and `outstandingAmount` (payable − paid − held by payments not yet paid) |
+| `GET /payables/bills/{id}` | `finance.bill.view` | Lines (with the order's rate and GST), `approvalReason`, `approval`, `journal`, `payments` |
+| `POST /payables/bills` | `finance.bill.create` | Bill against a purchase order (three-way match): `{ purchaseOrderId, supplierInvoiceNumber, invoiceDate, dueDate?, tdsSection?, tdsRate (0–30, with a section), notes?, lines: [{ orderLineId, quantity, rate, gstRate }] }`. The order must be approved (or received/closed). Quantity ≤ accepted − already billed (422 on the line). At the order's rate and GST it is **posted at once** (Dr Materials inventory, Dr GST input, Cr Vendors payable, Cr TDS payable); a different rate or GST opens an approval request and the difference posts to Purchase price variance when approved. The same supplier invoice number twice for one vendor → 422 `supplierInvoiceNumber`. `BILL-00001` |
+| `POST /payables/bills/direct` | `finance.bill.create` (+ `vendor.view`) | Bill without an order: `{ vendorId, projectId?, supplierInvoiceNumber, invoiceDate, dueDate?, tdsSection?, tdsRate, notes?, lines: [{ description, accountId (active EXPENSE account), amount, gstRate }] }`. Always opens an approval request |
+| `POST /payables/bills/{id}/withdraw` | `finance.bill.create` | `{ version }`; only its author, only while waiting |
+| `POST /payables/bills/{id}/cancel` | `finance.bill.cancel` | `{ reason, version }`; an unpaid posted bill that no payment holds. Posts a reversing entry; what it billed can be billed again |
+| `GET /payables/payments` | `finance.vendor_payment.view` | `?status=&vendorId=&q=(payment number)&cursor=&pageSize` |
+| `GET /payables/payments/{id}` | `finance.vendor_payment.view` | Allocations, `approval`, the vendor's bank account masked (bank, IFSC, last 4) |
+| `POST /payables/payments` | `finance.vendor_payment.create` | **`Idempotency-Key` header required.** `{ vendorId, mode, paidFromAccountId (active deposit account), notes?, allocations: [{ billId, amount }] }` (1–50 bills of this vendor, each once, each ≤ its outstanding amount). NEFT/RTGS/IMPS need the vendor's ACTIVE bank account (422 `mode`). Opens an approval request; `VPAY-00001`. The same key again returns the first payment (200); with a different body → 409 `CONFLICT` |
+| `POST /payables/payments/{id}/withdraw` | `finance.vendor_payment.create` | `{ version }`; only its author, only while waiting |
+| `POST /payables/payments/{id}/cancel` | `finance.vendor_payment.pay` | `{ reason, version }`; approved, not yet paid |
+| `POST /payables/payments/{id}/paid` | `finance.vendor_payment.pay` | `{ paymentDate, referenceNumber (required unless CASH), version }`. The bank account must still be the ACTIVE one. Posts Dr Vendors payable, Cr the paid-from account; bills become PARTIALLY_PAID or PAID |
+| `POST /payables/payments/{id}/reverse` | `finance.vendor_payment.reverse` | `{ reason, version }`; not by the person who marked it paid (403; also a CHECK). Reversing entry; the bills are payable again |
+| `GET /payables/claims` | any of `finance.expense.create\|view\|approve\|reimburse` | `?status=&mine=true&q=(number or title)&cursor=&pageSize`. Without view/approve/reimburse only one's own claims |
+| `GET /payables/claims/{id}` | same | Others' claims → 404 unless the member may see all |
+| `POST /payables/claims` | `finance.expense.create` | `{ title, projectId? (needs project.view there), notes?, lines: [{ expenseDate (not in the future), category, description, amount }] }` (1–50). Opens an approval request; `EXP-00001`. On approval: Dr the category's expense account, Cr Staff reimbursements payable |
+| `POST /payables/claims/{id}/withdraw` | `finance.expense.create` | `{ version }`; only the claimant, only while waiting |
+| `POST /payables/claims/{id}/reimburse` | `finance.expense.reimburse` | `{ paidFromAccountId, mode, paymentDate, referenceNumber?, version }`; approved claims, never by the claimant (403; also a CHECK). Posts Dr Staff reimbursements payable, Cr the paid-from account |
+
+Bills, payments and claims are decided through `POST /approvals/{id}/decision` (default steps
+`finance.bill.approve`, `finance.vendor_payment.approve`, `finance.expense.approve`). Files:
+`VENDOR_BILL_COPY` (entity `VENDOR_BILL`, up to 5; view with `finance.bill.view`, add with
+`finance.bill.create`) and `EXPENSE_RECEIPT` (entity `EXPENSE_CLAIM`, up to 20; whoever sees the
+claim; only the claimant adds or removes, while it waits). `GET /finance/deposit-accounts` is now
+also open to `finance.vendor_payment.create|pay` and `finance.expense.reimburse`. Purchase orders
+show `billedQuantity` per line and `bills` (only with `finance.bill.view`, else `null`). Wrong state →
+422 `INVALID_STATE`; stale `version` → 409. Audit actions:
+`vendor_bill.created|posted|rejected|withdrawn|cancelled`,
+`vendor_payment.created|approved|rejected|withdrawn|cancelled|paid|reversed`,
+`expense_claim.submitted|approved|rejected|withdrawn|reimbursed`.
 
 ## 7. Planned resource map
 

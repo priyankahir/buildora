@@ -35,6 +35,19 @@ import { approvalRulesRoutes, approvalsRoutes } from './modules/approvals/approv
 import { createApprovalsService } from './modules/approvals/approvals.service.js';
 import { stockRoutes } from './modules/stock/stock.routes.js';
 import { stockAdjustmentApprovalHandler } from './modules/stock/stock-documents.service.js';
+import {
+  createExpenseClaimsService,
+  expenseClaimApprovalHandler,
+} from './modules/payables/expense-claims.service.js';
+import { payablesRoutes } from './modules/payables/payables.routes.js';
+import {
+  createVendorBillsService,
+  vendorBillApprovalHandler,
+} from './modules/payables/vendor-bills.service.js';
+import {
+  createVendorPaymentsService,
+  vendorPaymentApprovalHandler,
+} from './modules/payables/vendor-payments.service.js';
 import { procurementRoutes } from './modules/procurement/procurement.routes.js';
 import {
   createPurchaseOrdersService,
@@ -212,6 +225,15 @@ export function createApp(deps: AppDependencies): Express {
   );
   registry.mount(
     tenant,
+    '/payables',
+    payablesRoutes(
+      createVendorBillsService(prisma),
+      createVendorPaymentsService(prisma),
+      createExpenseClaimsService(prisma),
+    ),
+  );
+  registry.mount(
+    tenant,
     '/approvals',
     approvalsRoutes(
       createApprovalsService({
@@ -220,6 +242,9 @@ export function createApp(deps: AppDependencies): Express {
           STOCK_ADJUSTMENT: stockAdjustmentApprovalHandler,
           PURCHASE_REQUEST: purchaseRequestApprovalHandler,
           PURCHASE_ORDER: purchaseOrderApprovalHandler,
+          VENDOR_BILL: vendorBillApprovalHandler,
+          VENDOR_PAYMENT: vendorPaymentApprovalHandler,
+          EXPENSE_CLAIM: expenseClaimApprovalHandler,
         },
       }),
     ),

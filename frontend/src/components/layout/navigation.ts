@@ -76,7 +76,12 @@ export const NAV_SECTIONS: NavSection[] = [
         anyOf: [
           'finance.invoice.view',
           'finance.payment.view',
+          'finance.bill.view',
+          'finance.vendor_payment.view',
+          'finance.expense.create',
           'finance.expense.view',
+          'finance.expense.approve',
+          'finance.expense.reimburse',
           'finance.journal.view',
           'finance.report.view',
         ],

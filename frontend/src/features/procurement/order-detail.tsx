@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, Lock, PackageCheck, SearchX, Send, Undo2 } from 'lucide-react';
+import { Ban, Lock, PackageCheck, ReceiptText, SearchX, Send, Undo2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
@@ -23,6 +23,8 @@ import { ApprovalCard } from '@/features/approvals/approval-card';
 import { DetailCard } from '@/features/customers/detail-card';
 import { errorCode, errorText, isInvalidState, isStaleWrite } from '@/features/customers/errors';
 import { PdfButton } from '@/features/documents/pdf-button';
+import { PurchaseBillDialog, hasBillable } from '@/features/payables/bill-dialogs';
+import { BillStatusBadge } from '@/features/payables/common';
 import { formatQuantity } from '@/features/stock/format';
 import { useCan, useWorkspace } from '@/features/workspace/workspace-context';
 import { formatDate, formatMoney } from '@/lib/format';
@@ -37,11 +39,14 @@ import { BackToProcurement } from './request-detail';
 
 type Line = PurchaseOrderDetailDto['lines'][number];
 type Receipt = PurchaseOrderDetailDto['receipts'][number];
+type Bill = NonNullable<PurchaseOrderDetailDto['bills']>[number];
 
 const none = <span className="font-normal text-muted-foreground">—</span>;
 const STALE = 'Someone else changed this order meanwhile. The latest state is now shown.';
 const PRINTABLE: PurchaseOrderStatus[] = ['APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED'];
 const OPEN: PurchaseOrderStatus[] = ['APPROVED', 'PARTIALLY_RECEIVED'];
+/** Bills can be recorded once goods arrive, also after the order is complete or closed. */
+const BILLABLE: PurchaseOrderStatus[] = ['APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED'];
 
 const qtyCell = (value: string, l: Line) => (
   <span className="tabular whitespace-nowrap">{formatQuantity(value, l.item.unit)}</span>
@@ -105,6 +110,33 @@ const lineColumns = h.columns([
         : qtyCell(row.original.rejectedQuantity, row.original),
     meta: { align: 'right' },
   }),
+  h.display({
+    id: 'billed',
+    header: 'Billed',
+    cell: ({ row }) =>
+      row.original.billedQuantity === '0.000'
+        ? none
+        : qtyCell(row.original.billedQuantity, row.original),
+    meta: { align: 'right' },
+  }),
+]);
+
+const b = dataTableColumns<Bill>();
+const billColumns = b.columns([
+  b.accessor('billNumber', {
+    header: 'Bill',
+    cell: (info) => <span className="font-mono text-[13px]">{info.getValue()}</span>,
+  }),
+  b.accessor('supplierInvoiceNumber', { header: 'Supplier’s invoice' }),
+  b.accessor('total', {
+    header: 'Total',
+    cell: (info) => moneyCell(info.getValue()),
+    meta: { align: 'right' },
+  }),
+  b.accessor('status', {
+    header: 'Status',
+    cell: (info) => <BillStatusBadge status={info.getValue()} />,
+  }),
 ]);
 
 const r = dataTableColumns<Receipt>();
@@ -124,7 +156,7 @@ const receiptColumns = r.columns([
   r.display({ id: 'by', header: 'Received by', cell: ({ row }) => row.original.receivedBy.name }),
 ]);
 
-type Dialog = 'receive' | 'issue' | 'withdraw' | 'cancel' | 'close' | null;
+type Dialog = 'receive' | 'bill' | 'issue' | 'withdraw' | 'cancel' | 'close' | null;
 
 export function PurchaseOrderDetail({ orderId }: { orderId: string }) {
   const { context } = useWorkspace();
@@ -135,6 +167,7 @@ export function PurchaseOrderDetail({ orderId }: { orderId: string }) {
   const canCreate = useCan('procurement.po.create');
   const canCancel = useCan('procurement.po.cancel');
   const canReceive = useCan('procurement.grn.create');
+  const canBill = useCan('finance.bill.create');
   const query = usePurchaseOrder(orgId, orderId);
   const action = useOrderAction(orgId);
   const reasonAction = useOrderReasonAction(orgId);
@@ -291,6 +324,16 @@ export function PurchaseOrderDetail({ orderId }: { orderId: string }) {
                 <Lock aria-hidden /> Close order
               </Button>
             ) : null}
+            {BILLABLE.includes(order.status) && canBill && hasBillable(order) ? (
+              <Button
+                variant={open && canReceive ? 'outline' : 'default'}
+                onClick={() => {
+                  setDialog('bill');
+                }}
+              >
+                <ReceiptText aria-hidden /> Record bill
+              </Button>
+            ) : null}
             {open && canReceive ? (
               <Button
                 onClick={() => {
@@ -353,6 +396,35 @@ export function PurchaseOrderDetail({ orderId }: { orderId: string }) {
         </section>
       ) : null}
 
+      {order.bills && order.bills.length > 0 ? (
+        <section className="space-y-3" aria-labelledby="bills-heading">
+          <h2 id="bills-heading" className="text-base font-semibold">
+            Supplier bills
+          </h2>
+          <DataTable
+            caption={`Bills recorded against ${order.poNumber}`}
+            columns={billColumns}
+            data={order.bills}
+            getRowId={(x) => x.id}
+            enableSorting={false}
+            pagination={false}
+            onRowClick={(x) => {
+              router.push(workspaceHref(slug, `/finance/bills/${x.id}`));
+            }}
+          />
+        </section>
+      ) : null}
+
+      {dialog === 'bill' ? (
+        <PurchaseBillDialog
+          order={order}
+          open
+          onClose={closeDialog}
+          onCreated={(bill) => {
+            router.push(workspaceHref(slug, `/finance/bills/${bill.id}`));
+          }}
+        />
+      ) : null}
       {dialog === 'receive' ? (
         <ReceiveGoodsDialog order={order} open onClose={closeDialog} />
       ) : null}

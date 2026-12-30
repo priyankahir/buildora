@@ -173,10 +173,12 @@ const order: PurchaseOrderDetailDto = {
       total: '30336.00',
       receivedQuantity: '20.000',
       rejectedQuantity: '0.000',
+      billedQuantity: '0.000',
     },
   ],
   approval: null,
   receipts: [],
+  bills: null,
 };
 
 const BUYER = member('m3', [

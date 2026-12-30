@@ -15,6 +15,8 @@ export const documentSelect = {
   entityType: true,
   category: true,
   paymentId: true,
+  vendorBillId: true,
+  expenseClaimId: true,
   fileName: true,
   contentType: true,
   sizeBytes: true,
@@ -34,7 +36,7 @@ export function toDocumentDto(r: DocumentRow): DocumentDto {
   return {
     id: r.id,
     entityType: r.entityType,
-    entityId: r.paymentId ?? r.organizationId,
+    entityId: entityIdOf(r),
     category: r.category,
     fileName: r.fileName,
     contentType: r.contentType as UploadContentType,
@@ -52,9 +54,32 @@ export function entityWhere(
   entityType: DocumentEntityType,
   entityId: string,
 ): Prisma.DocumentWhereInput {
-  return entityType === 'PAYMENT'
-    ? { organizationId, entityType, paymentId: entityId }
-    : { organizationId, entityType, paymentId: null };
+  switch (entityType) {
+    case 'PAYMENT':
+      return { organizationId, entityType, paymentId: entityId };
+    case 'VENDOR_BILL':
+      return { organizationId, entityType, vendorBillId: entityId };
+    case 'EXPENSE_CLAIM':
+      return { organizationId, entityType, expenseClaimId: entityId };
+    default:
+      return { organizationId, entityType, paymentId: null };
+  }
+}
+
+/** The record a file belongs to (the organization itself for the logo). */
+export function entityIdOf(
+  r: Pick<DocumentRow, 'paymentId' | 'vendorBillId' | 'expenseClaimId' | 'organizationId'>,
+): string {
+  return r.paymentId ?? r.vendorBillId ?? r.expenseClaimId ?? r.organizationId;
+}
+
+/** The FK columns to set for a new file of this entity. */
+export function entityColumns(entityType: DocumentEntityType, entityId: string) {
+  return {
+    paymentId: entityType === 'PAYMENT' ? entityId : null,
+    vendorBillId: entityType === 'VENDOR_BILL' ? entityId : null,
+    expenseClaimId: entityType === 'EXPENSE_CLAIM' ? entityId : null,
+  };
 }
 
 /** A document that is not deleted, locked for a change (FOR UPDATE). */
