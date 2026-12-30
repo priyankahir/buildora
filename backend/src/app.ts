@@ -31,6 +31,8 @@ import { receivablesRoutes } from './modules/finance/receivables.routes.js';
 import { createCrmService } from './modules/crm/crm.service.js';
 import { customersRoutes } from './modules/customers/customers.routes.js';
 import { createCustomersService } from './modules/customers/customers.service.js';
+import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
+import { createDashboardService } from './modules/dashboard/dashboard.service.js';
 import { createDocumentsController } from './modules/documents/documents.controller.js';
 import { documentsRoutes, fileRoutes, pdfRoutes } from './modules/documents/documents.routes.js';
 import { createDocumentsService } from './modules/documents/documents.service.js';
@@ -67,6 +69,11 @@ import { projectsRoutes } from './modules/projects/projects.routes.js';
 import { createProjectsService } from './modules/projects/projects.service.js';
 import { permissionsRoutes, rolesRoutes } from './modules/roles/roles.routes.js';
 import { createRolesService } from './modules/roles/roles.service.js';
+import {
+  sampleCreationRoutes,
+  sampleTenantRoutes,
+} from './modules/sample-data/sample-data.routes.js';
+import { createSampleDataService } from './modules/sample-data/sample-data.service.js';
 import { createSecurityEventsService } from './modules/security-events/security-events.service.js';
 import type { Logger } from './shared/logger.js';
 import type { Redis } from './shared/redis.js';
@@ -123,6 +130,12 @@ export function createApp(deps: AppDependencies): Express {
   const accessDeps = { prisma, authz, securityEvents };
   const organizationsController = createOrganizationsController(organizations);
   const rolesService = createRolesService(prisma);
+  const sampleData = createSampleDataService({
+    prisma,
+    organizations,
+    authz,
+    kycBox: createSecretBox(config.kyc.encryptionKey),
+  });
   const fileSigner = createFileUrlSigner(config.auth.jwtAccessSecret);
   const storage = deps.fileStorage ?? createFileStorage(config, fileSigner);
   const documentsController = createDocumentsController(
@@ -169,6 +182,8 @@ export function createApp(deps: AppDependencies): Express {
     organizationProfileRoutes(createOrganizationProfileService(prisma)),
   );
   registry.mount(tenant, '/documents', documentsRoutes(documentsController));
+  registry.mount(tenant, '/dashboard', dashboardRoutes(createDashboardService(prisma)));
+  registry.mount(tenant, '/sample', sampleTenantRoutes(sampleData));
   registry.mount(tenant, '/', pdfRoutes(createPdfDocumentsService({ prisma, storage, email })));
   const tenantRoutes: RegisteredRoute[] = registry.assertGuarded();
   app.locals['tenantRoutes'] = tenantRoutes;
@@ -187,6 +202,9 @@ export function createApp(deps: AppDependencies): Express {
     meRoutes(createMeService({ ...accessDeps, organizations })),
   );
   v1.use('/permissions', requireAuth, permissionsRoutes(rolesService));
+  // Generating a sample is heavy: the strict limiter applies.
+  v1.use('/organizations/sample', authLimiter);
+  v1.use('/organizations', requireAuth, sampleCreationRoutes(sampleData));
   v1.use('/organizations', requireAuth, organizationCreationRoutes(organizationsController));
   v1.use('/organization', tenant);
   // Signed file links of the local storage driver (the token is the authorisation).

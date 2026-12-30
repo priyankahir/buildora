@@ -6,6 +6,7 @@ interface OrganizationRow {
   slug: string;
   legalName: string | null;
   status: OrganizationDto['status'];
+  isSample: boolean;
   gstin: string | null;
   pan: string | null;
   createdAt: Date;
@@ -28,6 +29,7 @@ export function toOrganizationDto(row: OrganizationRow): OrganizationDto {
     slug: row.slug,
     legalName: row.legalName,
     status: row.status,
+    isSample: row.isSample,
     gstin: row.gstin,
     pan: row.pan,
     createdAt: row.createdAt.toISOString(),
@@ -51,6 +53,7 @@ export const organizationSelect = {
   slug: true,
   legalName: true,
   status: true,
+  isSample: true,
   gstin: true,
   pan: true,
   createdAt: true,

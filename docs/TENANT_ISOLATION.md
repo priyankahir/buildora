@@ -36,6 +36,14 @@ Implementation map:
   organization, so a link can never reach another organization's file. Proof:
   `backend/src/modules/documents/__tests__/documents.integration.test.ts` (second organization gets
   404 on every file, PDF and upload route).
+- Phase 6.6: no new tables. The dashboard reads every figure in one `withTenant` transaction and
+  limits each section to the projects returned by `projectsWith(ctx, key)`; raw SQL series filter on
+  `organization_id` and the project list explicitly (RLS applies as well). The sample organization is
+  an ordinary organization: its data is generated with the owner's verified `TenantContext` (built by
+  the same membership check as a request) inside that organization only. Proof:
+  `backend/src/modules/dashboard/__tests__/dashboard.integration.test.ts` (other organization sees
+  only its own zeros; project-scoped member sees one project) and
+  `backend/src/modules/sample-data/__tests__/sample-data.integration.test.ts`.
 - Proof: `backend/src/database/__tests__/tenant-isolation.integration.test.ts` and
   `backend/src/modules/organizations/__tests__/organizations.integration.test.ts`
 

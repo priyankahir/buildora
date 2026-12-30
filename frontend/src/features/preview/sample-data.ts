@@ -13,6 +13,7 @@ export const sampleOrganizations: MyOrganizationDto[] = [
     name: 'Sunrise Builders',
     slug: 'sunrise-builders',
     status: 'ACTIVE',
+    isSample: false,
     memberId: 'm1',
   },
   {
@@ -20,6 +21,7 @@ export const sampleOrganizations: MyOrganizationDto[] = [
     name: 'Green Valley Developers',
     slug: 'green-valley',
     status: 'ACTIVE',
+    isSample: false,
     memberId: 'm2',
   },
   {
@@ -27,6 +29,7 @@ export const sampleOrganizations: MyOrganizationDto[] = [
     name: 'Skyline Infra',
     slug: 'skyline-infra',
     status: 'ACTIVE',
+    isSample: false,
     memberId: 'm3',
   },
 ];
@@ -46,6 +49,7 @@ export function sampleWorkspace(
         slug: org.slug,
         legalName: 'Sunrise Builders Pvt Ltd',
         status: 'ACTIVE',
+        isSample: false,
         gstin: '24AAACS1234A1Z5',
         pan: 'AAACS1234A',
         createdAt: '2026-01-15T05:30:00.000Z',

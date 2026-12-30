@@ -271,3 +271,19 @@ Register → verify email → create organization (slug, legal details, currency
 → system roles + default chart of accounts + document sequences + default lead sources/property
 types seeded **in one transaction** → creator becomes Owner → invite members (email token, roles,
 optional project scopes) → invitees accept (existing user: just join; new user: set password).
+
+## 9. Sample data ("Try with sample data", Phase 6.6)
+
+1. From the workspace picker or the organization menu the user chooses **Try with sample data**.
+2. The server creates a new organization named "Sample: Green Meadows Developers" (slug
+   `sample-…`), marked `is_sample`, with the user as Owner — the normal onboarding transaction.
+3. Acting as that owner, it fills the organization through the same services the screens use:
+   project Green Meadows (towers A and B, 64 flats), a 10-40-50 payment plan, twelve customers,
+   ten sales spread over the last six months, two live holds, demands and NEFT payments (some paid,
+   some part paid, some overdue) and ten leads with follow-ups. Sales and leads are then moved back
+   to their (invented) dates; everything else, including ledger postings and numbering, is exactly
+   what the services produce. Names are invented; e-mails use `example.com`.
+4. The dashboard opens with a "Sample data" banner on every page.
+5. **Close sample** (owners/admins) sets the organization to `CLOSED`: it disappears from the
+   workspace list and cannot be opened. Nothing is deleted. The user may create a fresh sample later.
+   Only one sample per user is open at a time; asking again opens the existing one.

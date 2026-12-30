@@ -23,6 +23,8 @@ export interface AppShellProps {
   selectedProjectId?: string | null;
   onProjectChange?: (projectId: string | null) => void;
   onOrganizationChange: (organization: MyOrganizationDto) => void;
+  /** "Try with sample data" in the organization menu. */
+  onTrySample?: () => void;
   onSignOut?: () => void;
   unreadNotifications?: number;
   children: ReactNode;
@@ -57,6 +59,7 @@ function AppHeader({
   onProjectChange,
   onOrganizationChange,
   onSignOut,
+  onTrySample,
   unreadNotifications = 0,
 }: Omit<AppShellProps, 'workspace' | 'children'>) {
   const { context, organizations } = useWorkspace();
@@ -76,6 +79,7 @@ function AppHeader({
           current={context.organization}
           organizations={organizations}
           onSelect={onOrganizationChange}
+          {...(onTrySample ? { onTrySample } : {})}
         />
         {projects && onProjectChange ? (
           <ProjectSwitcher

@@ -14,6 +14,7 @@ import { useLogout, useMe, useResendVerification } from '@/features/auth/api';
 import { initials } from '@/lib/format';
 import { useMyOrganizations } from './api';
 import { CreateOrganizationDialog } from './create-organization-dialog';
+import { TrySampleDataButton } from './sample-organization';
 
 /** Workspace picker: every organization the user belongs to, plus "create". */
 export function SelectOrganization() {
@@ -129,6 +130,7 @@ export function SelectOrganization() {
       <Button size="lg" variant="outline" disabled={!verified} onClick={() => setCreateOpen(true)}>
         <Plus aria-hidden /> Create organization
       </Button>
+      <TrySampleDataButton disabled={!verified} />
       <CreateOrganizationDialog open={createOpen} onOpenChange={setCreateOpen} />
     </main>
   );

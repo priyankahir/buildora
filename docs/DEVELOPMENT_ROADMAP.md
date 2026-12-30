@@ -1,10 +1,18 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slices 6.1–6.5 done.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slices 6.1–6.6 done.**
 
 Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
 (done)**, **6.3 bookings (done)**, **6.4 finance (done)**, **6.5 PDF documents (+ payment proof
-attachments) (done)**, 6.6 dashboard & "Load sample project".
+attachments) (done)**, **6.6 dashboard & sample data (done)**.
+
+Phase 6.6 results: the workspace dashboard (one `GET /organization/dashboard` call; headline
+figures, six-month sales and collections chart, unit availability by project, overdue demands, my
+follow-ups and holds expiring soon; each section only for members who may see that area and only
+for their projects) and "Try with sample data" — a separate sample organization filled through
+the normal services, with a banner and a close action instead of deletion (one additive migration,
+`organizations.is_sample`). Charts use Recharts with colours checked for colour-blind safety in
+light and dark mode, plus table views. 762 automated tests (backend 493, frontend 199, shared 70).
 
 Phase 6.5 results: private file storage with two drivers (S3 with presigned POST/GET for
 production; a local disk driver with HMAC-signed links for development, refused in production),

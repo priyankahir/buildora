@@ -308,6 +308,17 @@ PDFs are built on request from the records (always regenerable, never stored) an
 address appear on them only for members holding `customer.view`; the booking form leaves blank
 lines otherwise. Errors are the usual JSON envelope.
 
+### Added in Phase 6.6 (dashboard and sample data)
+
+| Endpoint | Permission | Notes |
+| --- | --- | --- |
+| `GET /organization/dashboard` | any active member | `DashboardSummaryDto`: `projects` (`project.view`), `units` with a per-project breakdown (`property.view`), `sales` — bookings and agreement value this month, six-month series, holds expiring within 24 h (`booking.view`), `collections` — cleared payments this month and per month (`finance.payment.view`), `receivables` — outstanding and overdue dues, five oldest overdue demands (`finance.invoice.view`), `crm` — open leads, new this month, my pending follow-ups due within 7 days (`crm.lead.view_all`/`view_own`, same visibility as the lead list). A section is `null` when the member lacks that permission everywhere; otherwise it covers only the projects where they hold it. Months use the organization's time zone. Sales count bookings confirmed in the month that are still sold (a later cancellation removes it); collections count payments still `CLEARED` by cleared date |
+| `POST /organizations/sample` (authenticated, no organization header) | verified email | Creates the user's sample organization (201) or returns the one they already have open (200), as a `MyOrganizationDto` with `isSample: true`. Generation takes a few seconds; a second request while it runs gets 409. Strict rate limit. If generation fails the half-made organization is closed |
+| `POST /organization/sample/close` | `org.settings.manage` | 204. Closes the current organization if it is a sample (status `CLOSED`: hidden from the workspace list, every request answers `ORGANIZATION_INACTIVE`). 422 `INVALID_STATE` for a real organization. Audited |
+
+`OrganizationDto` and `MyOrganizationDto` carry `isSample`. Audit actions:
+`organization.sample_created`, `organization.sample_closed`.
+
 ## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |

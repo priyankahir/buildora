@@ -17,6 +17,10 @@ import {
   useOrganizationContext,
   useRememberOrganization,
 } from '@/features/organizations/api';
+import {
+  SampleBanner,
+  useOpenSampleOrganization,
+} from '@/features/organizations/sample-organization';
 import { ApiError } from '@/lib/api-client';
 import type { WorkspaceValue } from './workspace-context';
 
@@ -43,6 +47,7 @@ export function WorkspaceGate({ slug, children }: { slug: string; children: Reac
   const context = useOrganizationContext(current?.id);
   const remember = useRememberOrganization();
   const logout = useLogout();
+  const sample = useOpenSampleOrganization();
 
   useEffect(() => {
     if (me.data === null)
@@ -146,10 +151,12 @@ export function WorkspaceGate({ slug, children }: { slug: string; children: Reac
     <AppShell
       workspace={workspace}
       onOrganizationChange={switchOrganization}
+      onTrySample={sample.open}
       onSignOut={() => {
         logout.mutate(undefined, { onSettled: () => router.replace('/login?notice=signed-out') });
       }}
     >
+      <SampleBanner />
       {children}
     </AppShell>
   );

@@ -6,8 +6,18 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 ## Current phase
 
 Phase 0 approved (2026-12-25). **Phases 1–5 complete; Phase 6 in progress (6.1 projects &
-inventory, 6.2 customers & CRM, 6.3 bookings, 6.4 finance and 6.5 PDF documents done; next 6.6
-dashboard & "Load sample project").**
+inventory, 6.2 customers & CRM, 6.3 bookings, 6.4 finance, 6.5 PDF documents and 6.6 dashboard &
+sample data done).**
+
+Dashboard & sample data patterns (Phase 6.6, `modules/dashboard`, `modules/sample-data`):
+- `GET /organization/dashboard` is `allowAnyMember()`; each section is computed only when
+  `projectsWith(ctx, key)` is non-empty and is filtered to those projects. New dashboard figures
+  follow the same rule (a null section, never a 403).
+- Sample data is a separate `is_sample` organization, generated through the real services with the
+  owner's verified context; it is closed, never deleted. Modules that should appear in the sample
+  extend `sample-generator.ts` (inputs validated with the shared Yup schemas).
+- Charts: Recharts with the `--chart-*` tokens (validated light/dark steps), a legend, a hover
+  tooltip with exact values and a "Show as table" view. Read the dataviz skill before adding one.
 
 Documents patterns (Phase 6.5, `modules/documents`):
 - Files are private: ticket (`upload-url`) → bytes → `complete` (size, magic bytes, `FileScanner`).

@@ -77,10 +77,18 @@ export const CATEGORY_ENTITY: Record<DocumentCategory, DocumentEntityType> = {
   ORGANIZATION_LOGO: 'ORGANIZATION',
 };
 
+/** No path separators, reserved characters or control characters (U+0000–U+001F). */
+export function isPlainFileName(name: string): boolean {
+  for (const ch of name) {
+    if (ch.charCodeAt(0) < 0x20 || '\\/:*?"<>|'.includes(ch)) return false;
+  }
+  return name.length > 0;
+}
+
 /** The file's extension (lower case, no dot) or null. */
 export function fileExtension(fileName: string): string | null {
   const m = /\.([A-Za-z0-9]{1,10})$/.exec(fileName.trim());
-  return m ? m[1]!.toLowerCase() : null;
+  return m ? (m[1] ?? '').toLowerCase() : null;
 }
 
 /** Client- and server-side pre-check; returns a message or null when the file is acceptable. */
@@ -124,7 +132,7 @@ export const uploadRequestSchema = yup.object({
     .min(1)
     .max(200)
     // No path separators or control characters; the stored key never uses the name.
-    .matches(/^[^\\/:*?"<>|\u0000-\u001f]+$/, 'Use a plain file name')
+    .test('plain-name', 'Use a plain file name', (v) => !v || isPlainFileName(v))
     .required(),
   contentType: yup.string().oneOf(UPLOAD_CONTENT_TYPES).required(),
   sizeBytes: yup
@@ -330,16 +338,16 @@ const ONES = [
 const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
 
 function belowHundred(n: number): string {
-  if (n < 20) return ONES[n]!;
-  const t = TENS[Math.floor(n / 10)]!;
-  return n % 10 ? `${t} ${ONES[n % 10]!}` : t;
+  if (n < 20) return ONES[n] ?? '';
+  const t = TENS[Math.floor(n / 10)] ?? '';
+  return n % 10 ? `${t} ${ONES[n % 10] ?? ''}` : t;
 }
 
 function belowThousand(n: number): string {
   const h = Math.floor(n / 100);
   const rest = n % 100;
   const parts: string[] = [];
-  if (h) parts.push(`${ONES[h]!} Hundred`);
+  if (h) parts.push(`${ONES[h] ?? ''} Hundred`);
   if (rest) parts.push(belowHundred(rest));
   return parts.join(' ');
 }
@@ -368,7 +376,7 @@ function rupeesInWords(value: bigint): string {
 export function amountInWordsIndian(amount: string): string {
   const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(amount.trim().replace(/,/g, ''));
   if (!m) throw new Error('Not a money amount');
-  const rupees = BigInt(m[2]!);
+  const rupees = BigInt(m[2] ?? '0');
   const paise = Number((m[3] ?? '').padEnd(2, '0') || '0');
   const sign = m[1] === '-' ? 'Minus ' : '';
   const r = `${rupeesInWords(rupees)} ${rupees === 1n ? 'Rupee' : 'Rupees'}`;

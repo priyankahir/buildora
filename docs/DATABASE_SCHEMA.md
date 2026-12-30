@@ -116,6 +116,7 @@ PAST_DUE, CANCELLED), current_period_start/end, trial_ends_at, gateway_customer_
 | slug | CITEXT UNIQUE | URL segment `/o/{slug}`; reserved-word list; not a domain |
 | legal_name | VARCHAR(250) NULL | |
 | status | enum `ACTIVE, SUSPENDED, CLOSED` | Suspended → all access blocked except owner billing |
+| is_sample | BOOLEAN DEFAULT false | Phase 6.6 "Try with sample data" organization: shown with a banner, removed by closing (status CLOSED), never deleted. Migration `20261230150000_sample_organizations` (additive) |
 | gstin | VARCHAR(15) NULL | Format-validated; not verified against GSTN |
 | pan | VARCHAR(10) NULL | |
 | logo_document_id | UUID NULL | |

@@ -116,8 +116,12 @@ a deployment. Prices below are **indicative placeholders** to be finalised befor
 
 - The product owner has no existing data. **Excel/Tally import is not in the MVP**; it moves to
   Phase 8 (units, customers and leads from Excel; opening balances).
-- To make the product easy to try, every new org gets an optional **"Load sample project"**
-  button (demo data clearly labelled, deletable in one click), and local/dev gets a full demo seed.
+- To make the product easy to try, a user can choose **"Try with sample data"** (Phase 6.6,
+  decided 2026-12-30): it creates a **separate sample organization** owned by that user, with an
+  invented project (64 flats, customers, leads, six months of sales, demands and payments) and a
+  "Sample data" banner on every page. Real data is never mixed with it. Removing it means closing
+  that organization (hidden and no longer accessible); financial and audit records are never
+  deleted, so no protection is loosened for demo data. One open sample per user.
 
 ### 6.5 Other defaults
 

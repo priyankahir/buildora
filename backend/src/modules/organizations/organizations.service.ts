@@ -29,6 +29,7 @@ export function createOrganizationsService(prisma: PrismaClient) {
       userId: string,
       input: CreateOrganizationInput,
       meta?: RequestMeta,
+      options: { isSample?: boolean } = {},
     ): Promise<OrganizationDto> {
       const user = await prisma.user.findUnique({
         where: { id: userId },
@@ -50,7 +51,13 @@ export function createOrganizationsService(prisma: PrismaClient) {
       const organizationId = uuidv7();
       try {
         return await withTenant(prisma, { organizationId, userId }, async (tx) => {
-          const organization = await repo.insertOrganization(tx, organizationId, userId, input);
+          const organization = await repo.insertOrganization(
+            tx,
+            organizationId,
+            userId,
+            input,
+            options.isSample,
+          );
           const roleIds = await repo.insertSystemRoles(tx, organizationId);
           await repo.insertDefaultLeadSources(tx, organizationId);
           const ownerRoleId = roleIds.get('ORG_OWNER');
@@ -84,7 +91,11 @@ export function createOrganizationsService(prisma: PrismaClient) {
               entityType: 'organization',
               entityId: organizationId,
               entityLabel: organization.name,
-              after: { name: organization.name, slug: organization.slug },
+              after: {
+                name: organization.name,
+                slug: organization.slug,
+                isSample: organization.isSample,
+              },
             },
           );
           return toOrganizationDto(organization);

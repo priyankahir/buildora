@@ -60,6 +60,7 @@
   --chart-3: #d99a36;
   --chart-4: #16a36a;
   --chart-5: #183b2f;
+  --chart-6: #d0508a; /* magenta: validated with 1–3 as a stack (dataviz validator) */
 
   --sidebar: #ffffff;
   --sidebar-foreground: #183b2f;
@@ -78,6 +79,11 @@
 /* Dark theme (planned in the design system; tokens ready, toggle arrives later). */
 .dark {
   --background: #0f1a16;
+  /* Chart steps selected for the dark card surface (validated, not flipped). */
+  --chart-1: #1f9a6f;
+  --chart-2: #4f95e6;
+  --chart-3: #d28e05;
+  --chart-6: #e24d8b;
   --foreground: #e6efe9;
   --card: #15231d;
   --card-foreground: #e6efe9;
@@ -158,6 +164,7 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);

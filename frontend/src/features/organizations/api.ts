@@ -61,6 +61,31 @@ export function useCreateOrganization() {
   });
 }
 
+/**
+ * "Try with sample data": a separate demo organization owned by the user (201 new,
+ * 200 when they already have one open).
+ */
+export function useCreateSampleOrganization() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiData<MyOrganizationDto>('/organizations/sample', { method: 'POST' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: orgKeys.mine }),
+  });
+}
+
+/** Close the current sample organization (hidden and read-only afterwards; nothing deleted). */
+export function useCloseSampleOrganization(organizationId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiRequest<void>('/organization/sample/close', { method: 'POST', organizationId }),
+    onSuccess: async () => {
+      queryClient.removeQueries({ queryKey: orgKeys.all(organizationId) });
+      await queryClient.invalidateQueries({ queryKey: orgKeys.mine });
+    },
+  });
+}
+
 export function useRememberOrganization() {
   return useMutation({
     mutationFn: (organizationId: string) =>

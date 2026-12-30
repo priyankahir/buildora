@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, ChevronsUpDown, Plus } from 'lucide-react';
+import { Check, ChevronsUpDown, FlaskConical, Plus } from 'lucide-react';
 import type { MyOrganizationDto } from '@buildora/shared';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,6 +18,7 @@ interface OrganizationSwitcherProps {
   organizations: MyOrganizationDto[];
   onSelect: (organization: MyOrganizationDto) => void;
   onCreate?: () => void;
+  onTrySample?: () => void;
 }
 
 /**
@@ -29,6 +30,7 @@ export function OrganizationSwitcher({
   organizations,
   onSelect,
   onCreate,
+  onTrySample,
 }: OrganizationSwitcherProps) {
   return (
     <DropdownMenu>
@@ -67,6 +69,15 @@ export function OrganizationSwitcher({
             </DropdownMenuItem>
           );
         })}
+        {onTrySample ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onTrySample}>
+              <FlaskConical aria-hidden />
+              Try with sample data
+            </DropdownMenuItem>
+          </>
+        ) : null}
         {onCreate ? (
           <>
             <DropdownMenuSeparator />

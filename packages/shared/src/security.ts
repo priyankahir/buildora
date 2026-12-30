@@ -107,6 +107,8 @@ export const AUDIT_ACTIONS = [
   'document.rejected',
   'document.deleted',
   'organization.profile_updated',
+  'organization.sample_created',
+  'organization.sample_closed',
   'receipt.printed',
   'receipt.emailed',
 ] as const;
@@ -210,6 +212,8 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'document.rejected': 'File rejected',
   'document.deleted': 'File deleted',
   'organization.profile_updated': 'Letterhead details updated',
+  'organization.sample_created': 'Sample data created',
+  'organization.sample_closed': 'Sample organization closed',
   'receipt.printed': 'Receipt downloaded',
   'receipt.emailed': 'Receipt emailed',
 };

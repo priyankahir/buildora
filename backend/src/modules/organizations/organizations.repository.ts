@@ -14,10 +14,12 @@ export async function insertOrganization(
   organizationId: string,
   createdByUserId: string,
   input: CreateOrganizationInput,
+  isSample = false,
 ) {
   return tx.organization.create({
     data: {
       id: organizationId,
+      isSample,
       name: input.name,
       slug: input.slug,
       legalName: input.legalName ?? null,

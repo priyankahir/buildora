@@ -22,7 +22,9 @@ export function createMeService(
           where: { userId, status: 'ACTIVE', organization: { status: { not: 'CLOSED' } } },
           select: {
             id: true,
-            organization: { select: { id: true, name: true, slug: true, status: true } },
+            organization: {
+              select: { id: true, name: true, slug: true, status: true, isSample: true },
+            },
           },
           orderBy: { organization: { name: 'asc' } },
           take: 200,
@@ -33,6 +35,7 @@ export function createMeService(
         name: r.organization.name,
         slug: r.organization.slug,
         status: r.organization.status,
+        isSample: r.organization.isSample,
         memberId: r.id,
       }));
     },
