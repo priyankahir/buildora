@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Request } from 'express';
 import { pino } from 'pino';
 import type { Test } from 'supertest';
@@ -48,6 +50,12 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     kyc: { encryptionKey: 'ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100' },
     redisUrl: undefined,
     email: { transport: 'memory', from: 'Buildora <test@buildora.local>', fileDir: 'tmp/mail' },
+    storage: {
+      driver: 'local',
+      localDir: join(tmpdir(), 'buildora-test-storage'),
+      s3Bucket: undefined,
+      s3Region: undefined,
+    },
     ...overrides,
   };
 }

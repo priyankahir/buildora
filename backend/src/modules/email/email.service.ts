@@ -4,12 +4,27 @@ import type { AppConfig } from '../../config/env.js';
 import { uuidv7 } from '../../shared/ids.js';
 import type { Logger } from '../../shared/logger.js';
 
+export interface EmailAttachment {
+  /** Shown to the recipient; plain ASCII (no quotes or line breaks). */
+  filename: string;
+  contentType: string;
+  content: Buffer;
+}
+
 export interface EmailMessage {
   to: string;
   subject: string;
   text: string;
   html: string;
+  attachments?: EmailAttachment[];
 }
+
+/** Base64 body lines of at most 76 characters (RFC 2045). */
+function base64Lines(content: Buffer): string {
+  return (content.toString('base64').match(/.{1,76}/g) ?? []).join('\r\n');
+}
+
+const safeFilename = (name: string) => name.replace(/[^A-Za-z0-9._-]/g, '_');
 
 export interface EmailTransport {
   send(message: EmailMessage & { from: string }): Promise<void>;
@@ -26,11 +41,7 @@ export function fileTransport(dir: string, logger: Logger): EmailTransport {
       await mkdir(target, { recursive: true });
       const file = join(target, `${new Date().toISOString().replaceAll(':', '-')}-${uuidv7()}.eml`);
       const boundary = `b-${uuidv7()}`;
-      const eml = [
-        `From: ${message.from}`,
-        `To: ${message.to}`,
-        `Subject: ${message.subject}`,
-        'MIME-Version: 1.0',
+      const alternative = [
         `Content-Type: multipart/alternative; boundary="${boundary}"`,
         '',
         `--${boundary}`,
@@ -42,6 +53,33 @@ export function fileTransport(dir: string, logger: Logger): EmailTransport {
         '',
         message.html,
         `--${boundary}--`,
+      ];
+      const attachments = message.attachments ?? [];
+      const mixed = `m-${uuidv7()}`;
+      const body =
+        attachments.length === 0
+          ? alternative
+          : [
+              `Content-Type: multipart/mixed; boundary="${mixed}"`,
+              '',
+              `--${mixed}`,
+              ...alternative,
+              ...attachments.flatMap((a) => [
+                `--${mixed}`,
+                `Content-Type: ${a.contentType}; name="${safeFilename(a.filename)}"`,
+                'Content-Transfer-Encoding: base64',
+                `Content-Disposition: attachment; filename="${safeFilename(a.filename)}"`,
+                '',
+                base64Lines(a.content),
+              ]),
+              `--${mixed}--`,
+            ];
+      const eml = [
+        `From: ${message.from}`,
+        `To: ${message.to}`,
+        `Subject: ${message.subject}`,
+        'MIME-Version: 1.0',
+        ...body,
         '',
       ].join('\r\n');
       await writeFile(file, eml, 'utf8');

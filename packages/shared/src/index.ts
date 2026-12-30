@@ -3,6 +3,7 @@ export * from './auth.js';
 export * from './bookings.js';
 export * from './crm.js';
 export * from './customers.js';
+export * from './documents.js';
 export * from './error-codes.js';
 export * from './finance.js';
 export * from './organizations.js';

@@ -31,6 +31,16 @@ import { receivablesRoutes } from './modules/finance/receivables.routes.js';
 import { createCrmService } from './modules/crm/crm.service.js';
 import { customersRoutes } from './modules/customers/customers.routes.js';
 import { createCustomersService } from './modules/customers/customers.service.js';
+import { createDocumentsController } from './modules/documents/documents.controller.js';
+import { documentsRoutes, fileRoutes, pdfRoutes } from './modules/documents/documents.routes.js';
+import { createDocumentsService } from './modules/documents/documents.service.js';
+import { createNoopScanner, type FileScanner } from './modules/documents/file-checks.js';
+import { createPdfDocumentsService } from './modules/documents/pdf-documents.service.js';
+import {
+  createFileStorage,
+  createFileUrlSigner,
+  type FileStorage,
+} from './modules/documents/storage/index.js';
 import { createEmailService, type EmailTransport } from './modules/email/email.service.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import {
@@ -51,6 +61,8 @@ import {
   organizationCreationRoutes,
 } from './modules/organizations/organizations.routes.js';
 import { createOrganizationsService } from './modules/organizations/organizations.service.js';
+import { organizationProfileRoutes } from './modules/organizations/profile.routes.js';
+import { createOrganizationProfileService } from './modules/organizations/profile.service.js';
 import { projectsRoutes } from './modules/projects/projects.routes.js';
 import { createProjectsService } from './modules/projects/projects.service.js';
 import { permissionsRoutes, rolesRoutes } from './modules/roles/roles.routes.js';
@@ -71,9 +83,16 @@ export interface AppDependencies {
   /** Shared rate-limit counters; null → in-memory (single process). */
   redis: Redis | null;
   rateLimits?: Partial<RateLimitConfig>;
+  /** File storage override (tests); default: the configured driver. */
+  fileStorage?: FileStorage;
+  /** Malware scanner override (tests); default: none (signature checks still run). */
+  fileScanner?: FileScanner;
 }
 
-/** Maximum JSON body size. Files never pass through the API (direct S3 upload). */
+/**
+ * Maximum JSON body size. In production files never pass through the API (direct S3
+ * upload); the local development driver's PUT is read with its own exact-size limit.
+ */
 export const JSON_BODY_LIMIT = '1mb';
 
 /**
@@ -104,6 +123,16 @@ export function createApp(deps: AppDependencies): Express {
   const accessDeps = { prisma, authz, securityEvents };
   const organizationsController = createOrganizationsController(organizations);
   const rolesService = createRolesService(prisma);
+  const fileSigner = createFileUrlSigner(config.auth.jwtAccessSecret);
+  const storage = deps.fileStorage ?? createFileStorage(config, fileSigner);
+  const documentsController = createDocumentsController(
+    createDocumentsService({
+      prisma,
+      storage,
+      signer: fileSigner,
+      scanner: deps.fileScanner ?? createNoopScanner(logger, config.isProduction),
+    }),
+  );
 
   const requireAuth = authenticate(deps.authenticator);
   const authLimiter = createRateLimiter(redis, 'auth', limits.auth);
@@ -134,6 +163,13 @@ export function createApp(deps: AppDependencies): Express {
   registry.mount(tenant, '/bookings', bookingsRoutes(createBookingsService(prisma)));
   registry.mount(tenant, '/finance', receivablesRoutes(prisma));
   registry.mount(tenant, '/finance', ledgerRoutes(prisma));
+  registry.mount(
+    tenant,
+    '/profile',
+    organizationProfileRoutes(createOrganizationProfileService(prisma)),
+  );
+  registry.mount(tenant, '/documents', documentsRoutes(documentsController));
+  registry.mount(tenant, '/', pdfRoutes(createPdfDocumentsService({ prisma, storage, email })));
   const tenantRoutes: RegisteredRoute[] = registry.assertGuarded();
   app.locals['tenantRoutes'] = tenantRoutes;
 
@@ -153,6 +189,8 @@ export function createApp(deps: AppDependencies): Express {
   v1.use('/permissions', requireAuth, permissionsRoutes(rolesService));
   v1.use('/organizations', requireAuth, organizationCreationRoutes(organizationsController));
   v1.use('/organization', tenant);
+  // Signed file links of the local storage driver (the token is the authorisation).
+  v1.use('/files', fileRoutes(documentsController));
 
   const api = Router();
   api.use(createRateLimiter(redis, 'api', limits.api));

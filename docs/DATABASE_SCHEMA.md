@@ -390,6 +390,33 @@ increment.
 All eight tables (with `document_sequences`) use the standard tenant RLS policy and composite foreign
 keys `(organization_id, …)`. Nothing can be deleted by the app role except `lead_activities` rows.
 
+### 5.8 Files, letterhead and receipt copies (as built in Phase 6.5)
+
+Migration `20261230090000_documents_pdfs`.
+
+- **`documents`**: one stored file. `entity_type` (`PAYMENT` | `ORGANIZATION`) with a real
+  composite FK `payment_id → payments` (instead of the polymorphic `document_links` planned in §6;
+  new entity types add their own nullable FK column). `category` (`PAYMENT_PROOF`,
+  `ORGANIZATION_LOGO`), user `file_name` (metadata only), declared `content_type`, `size_bytes`,
+  server-made `storage_key` (`org/{orgId}/{category}/{entityId}/{documentId}`, unique, CHECKed to
+  start with the row's own org prefix), `status` (`PENDING_UPLOAD → AVAILABLE | REJECTED`),
+  `rejection_reason`, `sha256` (required once AVAILABLE), uploader, `upload_expires_at`, soft
+  delete (`deleted_at` + `deleted_by_member_id`, set together). CHECKs tie category to entity type.
+  Partial unique index `documents_one_current_logo` allows one current logo per organization. The
+  app role has no DELETE.
+- **`organization_profiles`** (1:1 with `organizations`, PK = `organization_id`): address, phone,
+  email, website, RERA number, bank account name/bank/number/IFSC/branch, letter footer,
+  `logo_document_id` (composite FK to `documents`), `version` (optimistic locking; 0 until first
+  saved).
+- **`receipt_prints`** (insert-only log): `receipt_id`, `copy_type` (`ORIGINAL` | `DUPLICATE`),
+  `channel` (`DOWNLOAD` | `EMAIL`), who and when. Partial unique index
+  `receipt_prints_one_original` allows exactly one ORIGINAL per receipt; copies of one receipt are
+  serialised with a transaction-level advisory lock (receipts themselves are insert-only, so they
+  cannot be row-locked). The app role has no UPDATE or DELETE.
+
+All three tables have `organization_id`, forced RLS (`buildora_apply_tenant_rls`) and composite
+tenant FKs. The two partial indexes are invisible to Prisma — never drop them in a generated diff.
+
 ### 5.6 Inventory
 `stock_transactions` is an **append-only ledger** (`type RECEIPT, ISSUE, TRANSFER_OUT,
 TRANSFER_IN, ADJUSTMENT, RETURN`, `quantity NUMERIC(18,3)` signed, `unit_cost`, source
@@ -545,9 +572,10 @@ COMMIT — any failure rolls back everything; no partial payment
 - **Retention after closure (decided, pending legal review):** 90-day read-only export window;
   financial records kept 8 years, then purged; other data purged after the window.
 - **Negative stock:** not allowed by default (org setting).
-- **Receipts/letters:** generated PDFs are stored as `documents` rows linked to the payment or
-  booking (`generated = true`, template + version recorded). Payment proof photos are ordinary
-  uploaded `documents` linked to the payment.
+- **Receipts/letters (as built in Phase 6.5):** generated PDFs are **not stored**; they are
+  rendered on request from the records (always regenerable). Only receipt copies are recorded, in
+  `receipt_prints`. Payment proof photos are uploaded `documents` rows pointing at the payment.
+  See §5.8.
 - **Plan limits:** checked in the service layer against `subscription_plans.limits` before
   creating projects/members, and storage is tracked per org in `organization_usage`
   (projects, active members, storage bytes), updated transactionally.

@@ -187,6 +187,30 @@ Other rules:
 | Bucket | Block Public Access on, no public ACLs, TLS-only bucket policy, versioning on, lifecycle rules |
 | Delete | Soft delete in DB; S3 object deleted by retention job; financial/legal documents follow retention rules |
 
+**As built in Phase 6.5.** Allow-list decided: PDF, JPEG, PNG, WebP for payment proofs (10 MB,
+10 per payment); JPEG and PNG for the organization logo (2 MB). The declared type must match the
+file name's extension at request time and the file signature (magic bytes) at completion. Checks run
+synchronously in `POST /documents/{id}/complete` (size, signature, scanner); there is no background
+quarantine yet. The scanner is a seam (`FileScanner`): development and tests use "none" (logged
+once; signature checks still run) — **a real scanner (GuardDuty Malware Protection or ClamAV) must
+be plugged in before production uploads are enabled (Phase 10).** Rejected files keep their row
+(`REJECTED` + reason) and their bytes are removed.
+
+Two storage drivers: `s3` (production; presigned POST limited to the exact size and type,
+5-minute presigned GET with forced `Content-Disposition`) and `local` (development only — config
+validation refuses it in production; bytes go through `PUT /documents/{id}/content` with an
+exact-size limit, downloads use 5-minute HMAC-signed `/api/v1/files/{token}` links whose key is
+derived from `JWT_ACCESS_SECRET` with HKDF). Every download link is issued only after the
+permission check of the record the file belongs to, and the file route re-reads the row inside the
+token's organization, so deleted or replaced files are never served. Files are answered with
+`nosniff`, `CSP: sandbox` and `no-store`; only images may be shown inline.
+
+**Generated PDFs** (receipts, demand letters, allotment letters, booking forms) are rendered by
+pdfmake with fonts loaded into memory and both its URL and file-system access policies set to deny
+everything, so text in a record can never make the engine fetch a remote resource or read a local
+file. The logo is embedded from private storage as a data URL; a logo that cannot be decoded is
+dropped rather than failing the document.
+
 ## 7. Financial security
 
 - Separate permissions for record vs approve vs post vs reverse (segregation of duties). The

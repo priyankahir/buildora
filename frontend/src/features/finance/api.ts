@@ -28,6 +28,7 @@ import {
   type PaymentReverseInput,
   type PaymentStatus,
   type PaymentSummaryDto,
+  type ReceiptEmailInput,
   type TrialBalanceDto,
 } from '@buildora/shared';
 import { apiData, apiRequest } from '@/lib/api-client';
@@ -428,5 +429,28 @@ export function useLedger(
         },
       }),
     enabled: enabled && Boolean(params.accountId),
+  });
+}
+
+// ─── Documents (PDFs) ────────────────────────────────────────────────────────────
+
+/** API paths of the finance PDFs (fetched through the API client: they need the org header). */
+export const financePdfPath = {
+  receipt: (paymentId: string) => `${FINANCE}/payments/${paymentId}/receipt.pdf`,
+  demandLetter: (invoiceId: string) => `${FINANCE}/invoices/${invoiceId}/demand-letter.pdf`,
+};
+
+/** Emails the receipt PDF (to the customer's email on file unless `to` is given). */
+export function useEmailReceipt(orgId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { paymentId: string; input: ReceiptEmailInput }) =>
+      apiRequest<void>(`${FINANCE}/payments/${vars.paymentId}/receipt/email`, {
+        method: 'POST',
+        body: vars.input,
+        organizationId: orgId,
+      }),
+    // Only the audit log changes (the receipt print is recorded there).
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['org', orgId, 'audit-logs'] }),
   });
 }

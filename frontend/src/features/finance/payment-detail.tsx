@@ -1,6 +1,6 @@
 'use client';
 
-import { ReceiptText } from 'lucide-react';
+import { Mail, ReceiptText } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { FINANCE_LABELS, type PaymentDto } from '@buildora/shared';
@@ -9,12 +9,14 @@ import { DetailList } from '@/components/shared/details-drawer';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { DetailCard } from '@/features/customers/detail-card';
+import { AttachmentList } from '@/features/documents/attachment-list';
 import { useCanInProject } from '@/features/projects/permissions';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { formatDate, formatMoney } from '@/lib/format';
 import { usePayment } from './api';
 import { PaymentStatusBadge } from './badges';
 import { BouncePaymentDialog, ClearPaymentDialog, ReversePaymentDialog } from './finance-dialogs';
+import { DownloadReceiptButton, EmailReceiptDialog } from './receipt-actions';
 import { BackLink, RecordState } from './record-state';
 
 const day = (d: string | null) => formatDate(d ? `${d}T00:00:00Z` : null, { timeZone: 'UTC' });
@@ -51,8 +53,13 @@ function Loaded({ payment: p, onStale }: { payment: PaymentDto; onStale: () => v
   const slug = context.organization.slug;
   const canRecord = useCanInProject(p.project.id, 'finance.payment.record');
   const canReverse = useCanInProject(p.project.id, 'finance.payment.reverse');
-  const [open, setOpen] = useState<Kind | null>(null);
+  const canView = useCanInProject(p.project.id, 'finance.payment.view');
+  const canIssueReceipt = useCanInProject(p.project.id, 'finance.receipt.issue');
+  const [open, setOpen] = useState<Kind | 'email' | null>(null);
   const actions = paymentActions(p, { record: canRecord, reverse: canReverse });
+  // The API refuses to email receipts of bounced or reversed payments.
+  const canEmail =
+    canIssueReceipt && p.receipt !== null && p.status !== 'BOUNCED' && p.status !== 'REVERSED';
   const close = () => {
     setOpen(null);
   };
@@ -65,8 +72,22 @@ function Loaded({ payment: p, onStale }: { payment: PaymentDto; onStale: () => v
           title={`Payment ${p.paymentNumber}`}
           description={`${p.customer.fullName} · booking ${p.booking.bookingNumber}`}
           actions={
-            actions.length > 0 ? (
+            actions.length > 0 || p.receipt ? (
               <>
+                {p.receipt && canView ? (
+                  <DownloadReceiptButton paymentId={p.id} receiptNumber={p.receipt.receiptNumber} />
+                ) : null}
+                {canEmail ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setOpen('email');
+                    }}
+                  >
+                    <Mail aria-hidden />
+                    Email receipt
+                  </Button>
+                ) : null}
                 {actions.map((a) => (
                   <Button
                     key={a.kind}
@@ -192,6 +213,19 @@ function Loaded({ payment: p, onStale }: { payment: PaymentDto; onStale: () => v
         </DetailCard>
       </div>
 
+      <AttachmentList
+        title="Proof of payment"
+        description="Cheque photo, UPI screenshot or deposit slip — supporting evidence, not the receipt."
+        category="PAYMENT_PROOF"
+        entityId={p.id}
+        canView={canView}
+        canManage={canRecord}
+        emptyText="No proof attached yet."
+      />
+
+      {p.receipt ? (
+        <EmailReceiptDialog payment={p} open={open === 'email'} onClose={close} />
+      ) : null}
       <ClearPaymentDialog payment={p} open={open === 'clear'} onClose={close} onStale={onStale} />
       <BouncePaymentDialog payment={p} open={open === 'bounce'} onClose={close} onStale={onStale} />
       <ReversePaymentDialog

@@ -8,11 +8,13 @@ import { DetailList } from '@/components/shared/details-drawer';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { DetailCard } from '@/features/customers/detail-card';
+import { PdfButton } from '@/features/documents/pdf-button';
 import { useCanInProject } from '@/features/projects/permissions';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { formatDate, formatMoney } from '@/lib/format';
-import { useInvoice } from './api';
+import { financePdfPath, useInvoice } from './api';
 import { InvoiceStatusBadge } from './badges';
+import { financeErrorText } from './errors';
 import { CancelInvoiceDialog, IssueInvoiceDialog } from './finance-dialogs';
 import { BackLink, RecordState } from './record-state';
 
@@ -32,6 +34,9 @@ function Loaded({ invoice: i, onStale }: { invoice: InvoiceDto; onStale: () => v
   const slug = context.organization.slug;
   const canIssue = useCanInProject(i.project.id, 'finance.invoice.issue');
   const canCancel = useCanInProject(i.project.id, 'finance.invoice.cancel');
+  const canView = useCanInProject(i.project.id, 'finance.invoice.view');
+  const hasLetter =
+    canView && (i.status === 'ISSUED' || i.status === 'PARTIALLY_PAID' || i.status === 'PAID');
   const [open, setOpen] = useState<'issue' | 'cancel' | null>(null);
   const hasPayments = i.allocations.some((a) => !a.reversed);
   const actions: { kind: 'issue' | 'cancel'; label: string; variant: 'default' | 'ghost' }[] = [];
@@ -52,8 +57,16 @@ function Loaded({ invoice: i, onStale }: { invoice: InvoiceDto; onStale: () => v
           title={i.invoiceNumber ? `Demand ${i.invoiceNumber}` : 'Draft demand'}
           description={`${i.customer.fullName} · booking ${i.booking.bookingNumber}`}
           actions={
-            actions.length > 0 ? (
+            actions.length > 0 || hasLetter ? (
               <>
+                {hasLetter ? (
+                  <PdfButton
+                    path={financePdfPath.demandLetter(i.id)}
+                    label="Download demand letter"
+                    fallbackName={`${i.invoiceNumber ?? 'demand-letter'}.pdf`}
+                    errorText={financeErrorText}
+                  />
+                ) : null}
                 {actions.map((a) => (
                   <Button
                     key={a.kind}

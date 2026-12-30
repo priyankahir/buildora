@@ -14,6 +14,9 @@ const PRODUCTION = {
   NODE_ENV: 'production',
   APP_ORIGIN: 'https://app.buildora.example',
   REDIS_URL: 'redis://cache:6379',
+  STORAGE_DRIVER: 's3',
+  S3_BUCKET: 'buildora-files',
+  S3_REGION: 'ap-south-1',
 };
 
 describe('parseConfig', () => {
@@ -33,6 +36,7 @@ describe('parseConfig', () => {
         cookieSecure: true,
       },
       email: { transport: 'file' },
+      storage: { driver: 'local', localDir: 'tmp/storage' },
     });
   });
 
@@ -80,6 +84,20 @@ describe('parseConfig', () => {
     expect(() => parseConfig({ ...PRODUCTION, EMAIL_TRANSPORT: 'memory' })).toThrow(
       /EMAIL_TRANSPORT/,
     );
+  });
+
+  it('production refuses local file storage; s3 needs a bucket and region', () => {
+    expect(() => parseConfig({ ...PRODUCTION, STORAGE_DRIVER: 'local' })).toThrow(/STORAGE_DRIVER/);
+    expect(() => parseConfig({ ...PRODUCTION, S3_BUCKET: '' })).toThrow(/S3_BUCKET/);
+    expect(() => parseConfig({ ...VALID, STORAGE_DRIVER: 's3', S3_BUCKET: 'b' })).toThrow(
+      /S3_REGION/,
+    );
+    expect(parseConfig({ ...PRODUCTION }).storage).toEqual({
+      driver: 's3',
+      localDir: 'tmp/storage',
+      s3Bucket: 'buildora-files',
+      s3Region: 'ap-south-1',
+    });
   });
 
   it('forces secure cookies in production whatever the environment says', () => {

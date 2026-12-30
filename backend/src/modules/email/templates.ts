@@ -129,3 +129,33 @@ export function mfaChangedMessage(to: string, name: string, enabled: boolean): E
     : 'Two-factor authentication turned off';
   return { to, subject: title, text: text(p), html: layout(title, p) };
 }
+
+/** A payment receipt sent to the customer, with the PDF attached. */
+export function receiptMessage(input: {
+  to: string;
+  customerName: string;
+  organizationName: string;
+  receiptNumber: string;
+  amount: string;
+  pdf: Buffer;
+}): EmailMessage {
+  const p = [
+    `Dear ${input.customerName},`,
+    `Thank you for your payment of ${input.amount}. Your receipt ${input.receiptNumber} from ${input.organizationName} is attached as a PDF.`,
+    'Please keep it for your records. If anything looks wrong, reply to your relationship manager.',
+  ];
+  const title = `Payment receipt ${input.receiptNumber}`;
+  return {
+    to: input.to,
+    subject: `${title} — ${input.organizationName}`,
+    text: text(p),
+    html: layout(title, p),
+    attachments: [
+      {
+        filename: `${input.receiptNumber}.pdf`,
+        contentType: 'application/pdf',
+        content: input.pdf,
+      },
+    ],
+  };
+}

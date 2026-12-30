@@ -91,14 +91,31 @@ async function toApiError(res: Response): Promise<ApiError> {
   }
 }
 
-export async function apiRequest<T>(
-  path: string,
-  options: ApiRequestOptions = {},
-  retried = false,
-): Promise<T> {
+/** Internal: one request. `raw` sends bytes with their own Content-Type instead of JSON. */
+interface SendOptions extends ApiRequestOptions {
+  accept?: string;
+  raw?: { data: Blob; contentType: string };
+}
+
+/**
+ * Sends one request with cookies, CSRF (unsafe methods) and the organization header,
+ * refreshing the session (TOKEN_EXPIRED) or the CSRF cookie (CSRF_FAILED) ONCE and
+ * retrying. Error responses become ApiError (JSON envelope parsed whatever was expected).
+ */
+async function send(path: string, options: SendOptions, retried = false): Promise<Response> {
   const method = options.method ?? 'GET';
-  const headers: Record<string, string> = { ...options.headers, Accept: 'application/json' };
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  const headers: Record<string, string> = {
+    ...options.headers,
+    Accept: options.accept ?? 'application/json',
+  };
+  let body: BodyInit | null = null;
+  if (options.raw) {
+    headers['Content-Type'] = options.raw.contentType;
+    body = options.raw.data;
+  } else if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(options.body);
+  }
   if (UNSAFE.has(method)) headers['X-CSRF-Token'] = await ensureCsrfToken();
   if (options.organizationId) headers['X-Organization-Id'] = options.organizationId;
 
@@ -114,7 +131,7 @@ export async function apiRequest<T>(
       method,
       headers,
       credentials: 'same-origin',
-      body: options.body === undefined ? null : JSON.stringify(options.body),
+      body,
       signal: options.signal ?? null,
     });
   } catch (error) {
@@ -129,7 +146,7 @@ export async function apiRequest<T>(
   if (res.status === 401 && !retried) {
     const error = await toApiError(res);
     if (error.code === 'TOKEN_EXPIRED' && (await refreshSession())) {
-      return apiRequest<T>(path, options, true);
+      return send(path, options, true);
     }
     throw error;
   }
@@ -138,11 +155,16 @@ export async function apiRequest<T>(
     // A missing/rotated CSRF cookie: fetch a fresh one and retry once.
     if (error.code === 'CSRF_FAILED') {
       document.cookie = 'bld_csrf=; Max-Age=0; path=/';
-      return apiRequest<T>(path, options, true);
+      return send(path, options, true);
     }
     throw error;
   }
   if (!res.ok) throw await toApiError(res);
+  return res;
+}
+
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const res = await send(path, options);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
@@ -150,4 +172,75 @@ export async function apiRequest<T>(
 /** Most endpoints wrap results in { data }. */
 export async function apiData<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   return (await apiRequest<{ data: T }>(path, options)).data;
+}
+
+/**
+ * The file name in a Content-Disposition header. RFC 5987 `filename*=UTF-8''…` wins over a
+ * plain `filename="…"`; any directory part is dropped (the name is only a suggestion).
+ */
+export function filenameFromDisposition(header: string | null): string | null {
+  if (!header) return null;
+  let name: string | null = null;
+  const extended = /filename\*\s*=\s*([^']*)'[^']*'([^;]+)/i.exec(header);
+  if (extended?.[2]) {
+    try {
+      name = decodeURIComponent(extended[2].trim().replace(/^"(.*)"$/, '$1'));
+    } catch {
+      name = null;
+    }
+  }
+  if (!name) {
+    const plain = /filename\s*=\s*(?:"((?:\\.|[^"\\])*)"|([^;]+))/i.exec(header);
+    if (plain) name = plain[1] !== undefined ? plain[1].replace(/\\(.)/g, '$1') : plain[2]!.trim();
+  }
+  const base = name?.split(/[\\/]/).pop()?.trim();
+  return base ? base : null;
+}
+
+export interface ApiBlobResult {
+  blob: Blob;
+  /** From Content-Disposition; null when the server named none. */
+  filename: string | null;
+}
+
+/**
+ * A request answered with a file (e.g. a PDF). Same cookies, CSRF, organization header and
+ * single retry as apiRequest; a JSON error body still becomes an ApiError.
+ */
+export async function apiBlob(
+  path: string,
+  options: ApiRequestOptions & { accept?: string } = {},
+): Promise<ApiBlobResult> {
+  const res = await send(path, { accept: '*/*', ...options });
+  return {
+    blob: await res.blob(),
+    filename: filenameFromDisposition(res.headers.get('Content-Disposition')),
+  };
+}
+
+/**
+ * Sends raw bytes (a File/Blob) with an explicit Content-Type — the local upload driver's
+ * `PUT /api/v1/organization/documents/{id}/content`. `path` may be an absolute API path
+ * (`/api/v1/…`); anything else is refused, so cookies and CSRF never go outside the API.
+ */
+export async function apiSendBlob(
+  path: string,
+  data: Blob,
+  options: {
+    method?: 'PUT' | 'POST';
+    contentType: string;
+    organizationId?: string | undefined;
+    signal?: AbortSignal | undefined;
+  },
+): Promise<void> {
+  const relative = path.startsWith(`${BASE}/`) ? path.slice(BASE.length) : path;
+  if (!relative.startsWith('/') || relative.startsWith('//') || relative.startsWith('/api/')) {
+    throw new ApiError(0, 'INVALID_URL', 'The upload address is not valid.');
+  }
+  await send(relative, {
+    method: options.method ?? 'PUT',
+    raw: { data, contentType: options.contentType },
+    organizationId: options.organizationId,
+    signal: options.signal,
+  });
 }

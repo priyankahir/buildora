@@ -278,7 +278,35 @@ routes are under `/organization/finance`.
 | `GET /finance/reports/trial-balance` | `finance.report.view` or `finance.journal.view` | `?asOf=&projectId=` |
 | `GET /finance/reports/ledger` | `finance.report.view` or `finance.journal.view` | `?accountId=&from=&to=&projectId=`: opening balance, rows with running balance, closing balance |
 
-Payment proof-photo attachments are deferred to Phase 6.5 (file storage arrives with the PDFs).
+Payment proof photos are attachments of the payment (Phase 6.5, below).
+
+### Added in Phase 6.5 (files, letterhead and PDF documents)
+
+Files are private. Upload in three steps: ask for a ticket, send the bytes, ask the server to check
+them. The file only becomes `AVAILABLE` after the server has checked size, file signature (magic
+bytes) and the scanner verdict; otherwise it is `REJECTED` with a reason (422).
+
+| Endpoint | Permission | Notes |
+| --- | --- | --- |
+| `POST /documents/upload-url` | `finance.payment.record` (payment proofs, in the payment's project) or `org.settings.manage` (logo) | `{ category: PAYMENT_PROOF \| ORGANIZATION_LOGO, entityId (payment id; null for the logo), fileName, contentType, sizeBytes }` → ticket `{ documentId, method, url, (fields), expiresAt }`. Proofs: PDF/JPEG/PNG/WebP up to 10 MB, 10 per payment. Logo: JPEG/PNG up to 2 MB. The ticket accepts bytes for 5 minutes |
+| `PUT /documents/{id}/content` | as above | **Local driver only** (`method: api-put`): the raw bytes with `Content-Type` = the declared type, exactly the declared size (413 if larger). Only the uploader. In production (`method: s3-post`) the browser POSTs `fields` + `file` straight to S3 instead |
+| `POST /documents/{id}/complete` | as above | Verifies and returns the `DocumentDto` (`AVAILABLE`), or 422 with the reason. Only the uploader. A new logo replaces the previous one |
+| `GET /documents?entityType=&entityId=&category=` | `finance.payment.view` or `org.settings.view` (of the record) | `AVAILABLE` files of one record, newest first |
+| `GET /documents/{id}/download-url?inline=` | as above | `{ url, expiresAt }`: a 5-minute signed link. `inline=true` is honoured for images only (logo preview); everything else downloads as an attachment |
+| `DELETE /documents/{id}` | the record's manage permission | Soft delete; links issued earlier stop working at once |
+| `GET /api/v1/files/{token}` (no session) | the HMAC token | Local driver's signed links. The row is re-read inside the token's organization: deleted or replaced files are never served. `nosniff`, `CSP: sandbox`, `no-store` |
+| `GET /profile` | `org.settings.view` | Letterhead and bank details (+ the current logo). `version` 0 until first saved |
+| `PUT /profile` | `org.settings.manage` | All fields + `version` (409 `VERSION_CONFLICT` when stale). PIN, phone, email, IFSC (upper-cased), account number (6–20 digits) validated. Audited |
+| `GET /finance/payments/{id}/receipt.pdf` | `finance.payment.view` (payment's project) | The first copy ever is the ORIGINAL, every later one says DUPLICATE (file `RCT-00001-duplicate.pdf`). Every copy is logged (`receipt_prints`) and audited. 422 when the payment has no receipt yet (cheque not cleared). Bounced/reversed payments print marked VOID |
+| `POST /finance/payments/{id}/receipt/email` | `finance.receipt.issue` | `{ to? }` (default: the customer's email; 422 on `to` when there is none). 204. Not for bounced or reversed payments. The audit log records whose address it was, never the address |
+| `GET /finance/invoices/{id}/demand-letter.pdf` | `finance.invoice.view` | Issued, partly paid or paid demands (422 for drafts and cancelled ones). Includes the bank details |
+| `GET /bookings/{id}/allotment-letter.pdf` | `booking.view` | Sold bookings (confirmed, agreement signed, registered) |
+| `GET /bookings/{id}/booking-form.pdf` | `booking.view` | Any booking except expired or released holds |
+
+PDFs are built on request from the records (always regenerable, never stored) and answered with
+`Content-Disposition: attachment` and `Cache-Control: private, no-store`. Customer phone, email and
+address appear on them only for members holding `customer.view`; the booking form leaves blank
+lines otherwise. Errors are the usual JSON envelope.
 
 ## 7. Planned resource map
 

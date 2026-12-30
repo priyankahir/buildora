@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { buildCsp, createNonce } from '@/lib/csp';
+import { buildCsp, createNonce, storageOriginFrom } from '@/lib/csp';
 
 /** Pages that need a signed-in user (convenience redirect only — see below). */
 const PROTECTED = [/^\/$/, /^\/o(\/|$)/, /^\/select-organization(\/|$)/, /^\/account(\/|$)/];
@@ -23,7 +23,12 @@ export function proxy(request: NextRequest) {
   }
 
   const nonce = createNonce();
-  const csp = buildCsp(nonce, process.env.NODE_ENV === 'development');
+  const csp = buildCsp(
+    nonce,
+    process.env.NODE_ENV === 'development',
+    // Production S3 only: the bucket origin for direct uploads and the logo preview.
+    storageOriginFrom(process.env['STORAGE_PUBLIC_ORIGIN']),
+  );
   // Next.js reads the nonce from the request's CSP header and adds it to its scripts.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);

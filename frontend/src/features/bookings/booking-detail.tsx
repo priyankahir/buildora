@@ -4,7 +4,12 @@ import { ArrowLeft, ArrowRightLeft, Clock, Handshake, SearchX, ShieldAlert } fro
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import { BOOKING_LABELS, type BookingDto } from '@buildora/shared';
+import {
+  BOOKING_LABELS,
+  SOLD_BOOKING_STATUSES,
+  type BookingDto,
+  type BookingStatus,
+} from '@buildora/shared';
 import { workspaceHref } from '@/components/layout/navigation';
 import { DetailList } from '@/components/shared/details-drawer';
 import { PageHeader } from '@/components/shared/page-header';
@@ -14,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { DetailCard } from '@/features/customers/detail-card';
 import { BookingAccountCard } from '@/features/finance/booking-account-card';
 import { useNow } from '@/features/crm/time';
+import { PdfButton } from '@/features/documents/pdf-button';
 import { useCanInProject } from '@/features/projects/permissions';
 import { useWorkspace } from '@/features/workspace/workspace-context';
 import { ApiError } from '@/lib/api-client';
@@ -31,7 +37,7 @@ import {
 } from './booking-dialogs';
 import { holdTimeLeft } from './bookings-list';
 import { ConfirmBookingDialog } from './confirm-booking-dialog';
-import { errorText } from './errors';
+import { bookingErrorText, errorText } from './errors';
 
 const none = <span className="font-normal text-muted-foreground">—</span>;
 /** A calendar date (YYYY-MM-DD) as written, whatever the viewer's zone. */
@@ -49,6 +55,42 @@ function BackLink({ slug }: { slug: string }) {
 }
 
 type OpenDialog = BookingDialogKind | 'confirm' | null;
+
+/** Allotment letters exist for sold bookings only. */
+export const hasAllotmentLetter = (status: BookingStatus) =>
+  (SOLD_BOOKING_STATUSES as readonly BookingStatus[]).includes(status);
+
+/** Booking forms exist for real bookings, not for released, rejected or expired holds. */
+export const hasBookingForm = (b: Pick<BookingDto, 'status' | 'confirmedAt'>) =>
+  b.status !== 'EXPIRED' && !(b.status === 'CANCELLED' && !b.confirmedAt);
+
+/** PDF downloads for the booking (cosmetic gate; the API checks booking.view and state). */
+function DocumentButtons({ b }: { b: BookingDto }) {
+  const canView = useCanInProject(b.project.id, 'booking.view');
+  if (!canView) return null;
+  return (
+    <>
+      {hasAllotmentLetter(b.status) ? (
+        <PdfButton
+          path={`/organization/bookings/${b.id}/allotment-letter.pdf`}
+          label="Allotment letter"
+          ariaLabel="Download allotment letter"
+          fallbackName={`allotment-letter-${b.bookingNumber}.pdf`}
+          errorText={bookingErrorText}
+        />
+      ) : null}
+      {hasBookingForm(b) ? (
+        <PdfButton
+          path={`/organization/bookings/${b.id}/booking-form.pdf`}
+          label="Booking form"
+          ariaLabel="Download booking form"
+          fallbackName={`booking-form-${b.bookingNumber}.pdf`}
+          errorText={bookingErrorText}
+        />
+      ) : null}
+    </>
+  );
+}
 
 /** Buttons for what the member may do now (cosmetic; the API checks every action). */
 function useActions(b: BookingDto) {
@@ -542,22 +584,21 @@ function Loaded({
           title={`Booking ${b.bookingNumber}`}
           description={`${b.unit.buildingName} ${b.unit.unitNumber} · ${b.customer.fullName}`}
           actions={
-            actions.length > 0 ? (
-              <>
-                {actions.map((a) => (
-                  <Button
-                    key={a.kind}
-                    variant={a.variant}
-                    className={a.kind === 'cancel' ? 'text-danger-text' : undefined}
-                    onClick={() => {
-                      setOpen(a.kind);
-                    }}
-                  >
-                    {a.label}
-                  </Button>
-                ))}
-              </>
-            ) : null
+            <>
+              <DocumentButtons b={b} />
+              {actions.map((a) => (
+                <Button
+                  key={a.kind}
+                  variant={a.variant}
+                  className={a.kind === 'cancel' ? 'text-danger-text' : undefined}
+                  onClick={() => {
+                    setOpen(a.kind);
+                  }}
+                >
+                  {a.label}
+                </Button>
+              ))}
+            </>
           }
         />
         <div className="flex flex-wrap items-center gap-2">

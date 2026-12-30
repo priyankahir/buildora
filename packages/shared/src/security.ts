@@ -103,6 +103,12 @@ export const AUDIT_ACTIONS = [
   'payment.cleared',
   'payment.bounced',
   'payment.reversed',
+  'document.uploaded',
+  'document.rejected',
+  'document.deleted',
+  'organization.profile_updated',
+  'receipt.printed',
+  'receipt.emailed',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -200,6 +206,12 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'payment.cleared': 'Payment cleared',
   'payment.bounced': 'Payment bounced',
   'payment.reversed': 'Payment reversed',
+  'document.uploaded': 'File uploaded',
+  'document.rejected': 'File rejected',
+  'document.deleted': 'File deleted',
+  'organization.profile_updated': 'Letterhead details updated',
+  'receipt.printed': 'Receipt downloaded',
+  'receipt.emailed': 'Receipt emailed',
 };
 
 export type AuditValue = string | number | boolean | null | string[];

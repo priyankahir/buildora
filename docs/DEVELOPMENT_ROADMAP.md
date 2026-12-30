@@ -1,10 +1,21 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slices 6.1–6.4 done.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slices 6.1–6.5 done.**
 
 Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
-(done)**, **6.3 bookings (done)**, **6.4 finance (done)**, 6.5 PDF documents (+ payment proof
-attachments), 6.6 dashboard & "Load sample project".
+(done)**, **6.3 bookings (done)**, **6.4 finance (done)**, **6.5 PDF documents (+ payment proof
+attachments) (done)**, 6.6 dashboard & "Load sample project".
+
+Phase 6.5 results: private file storage with two drivers (S3 with presigned POST/GET for
+production; a local disk driver with HMAC-signed links for development, refused in production),
+three-step uploads checked on completion (exact size, file signature, scanner seam), payment proof
+attachments (cheque photo, UPI screenshot, deposit slip) and the organization logo, the letterhead &
+bank details settings page, and one PDF engine (pdfmake, no network or file access) producing
+receipts (first copy ORIGINAL, later copies DUPLICATE, every copy logged; VOID once bounced or
+reversed), receipt emails with the PDF attached, demand letters, allotment letters and booking forms.
+PDFs are rendered on request and never stored (the PRD's background job and S3 copies are not needed
+while generation is fast; revisit with bulk printing). Customer contact details are printed only for
+members with `customer.view`. 739 automated tests (backend 478, frontend 191, shared 70).
 
 Phase 6.4 results: GL foundation (system chart of accounts per organization, fiscal years with
 closing, manual journals draft → post by a second person → reverse, gapless numbers, trial balance

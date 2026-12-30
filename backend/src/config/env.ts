@@ -68,6 +68,17 @@ const envSchema = yup.object({
     .default('file'),
   EMAIL_FROM: yup.string().default('Buildora <no-reply@buildora.local>'),
   EMAIL_FILE_DIR: yup.string().default('tmp/mail'),
+
+  /** File storage (Phase 6.5): "local" keeps files on disk (development), "s3" a private bucket. */
+  STORAGE_DRIVER: yup
+    .string()
+    .oneOf(['local', 's3'] as const)
+    .default('local'),
+  /** Folder for the local driver, relative to the backend working directory. */
+  STORAGE_LOCAL_DIR: yup.string().default('tmp/storage'),
+  /** Private bucket and its region (s3 driver). Credentials come from the default AWS chain. */
+  S3_BUCKET: yup.string().optional(),
+  S3_REGION: yup.string().optional(),
 });
 
 export type LogLevel = 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
@@ -95,6 +106,15 @@ export interface AppConfig {
   kyc: { encryptionKey: string };
   redisUrl: string | undefined;
   email: { transport: 'file' | 'memory'; from: string; fileDir: string };
+  storage: StorageConfig;
+}
+
+export interface StorageConfig {
+  driver: 'local' | 's3';
+  /** Local driver root (absolute or relative to the working directory). */
+  localDir: string;
+  s3Bucket: string | undefined;
+  s3Region: string | undefined;
 }
 
 export class ConfigError extends Error {
@@ -141,6 +161,12 @@ export function parseConfig(source: NodeJS.ProcessEnv): AppConfig {
     // Real delivery (SES/SMTP) is added with deployment (Phase 10).
     problems.push('EMAIL_TRANSPORT: memory transport is for tests only');
   }
+  if (isProduction && env.STORAGE_DRIVER === 'local') {
+    // Files on one server's disk are lost on redeploy and are not shared between instances.
+    problems.push('STORAGE_DRIVER: local storage is for development only; use s3');
+  }
+  if (env.STORAGE_DRIVER === 's3' && !env.S3_BUCKET) problems.push('S3_BUCKET: required for s3');
+  if (env.STORAGE_DRIVER === 's3' && !env.S3_REGION) problems.push('S3_REGION: required for s3');
   if (env.KYC_ENCRYPTION_KEY.toLowerCase() === env.MFA_ENCRYPTION_KEY.toLowerCase()) {
     problems.push('KYC_ENCRYPTION_KEY: must differ from MFA_ENCRYPTION_KEY');
   }
@@ -168,5 +194,11 @@ export function parseConfig(source: NodeJS.ProcessEnv): AppConfig {
     kyc: { encryptionKey: env.KYC_ENCRYPTION_KEY },
     redisUrl: env.REDIS_URL || undefined,
     email: { transport: env.EMAIL_TRANSPORT, from: env.EMAIL_FROM, fileDir: env.EMAIL_FILE_DIR },
+    storage: {
+      driver: env.STORAGE_DRIVER,
+      localDir: env.STORAGE_LOCAL_DIR,
+      s3Bucket: env.S3_BUCKET || undefined,
+      s3Region: env.S3_REGION || undefined,
+    },
   };
 }

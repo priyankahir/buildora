@@ -6,7 +6,19 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 ## Current phase
 
 Phase 0 approved (2026-12-25). **Phases 1–5 complete; Phase 6 in progress (6.1 projects &
-inventory, 6.2 customers & CRM, 6.3 bookings and 6.4 finance done; next 6.5 PDF documents).**
+inventory, 6.2 customers & CRM, 6.3 bookings, 6.4 finance and 6.5 PDF documents done; next 6.6
+dashboard & "Load sample project").**
+
+Documents patterns (Phase 6.5, `modules/documents`):
+- Files are private: ticket (`upload-url`) → bytes → `complete` (size, magic bytes, `FileScanner`).
+  Storage keys are server-made (`storageKey()`); user file names are metadata only.
+- Every file follows the permission check of the record it belongs to (`assertEntityAccess`);
+  download links are issued only after it. New file categories extend `UPLOAD_RULES`,
+  `CATEGORY_ENTITY` and add a nullable FK column on `documents`.
+- PDFs: build a definition in `pdf/templates.ts` from plain data, render with
+  `renderWithLetterhead`; never let pdfmake load URLs or files. Contact details only with
+  `customer.view`. Receipt copies go through `printReceipt` (ORIGINAL once, then DUPLICATE).
+- `SELECT pg_advisory_xact_lock(...)` must use `$executeRaw` (it returns `void`).
 
 Finance patterns (Phase 6.4, `modules/finance`):
 - Every posting goes through `postEntry`/`reverseEntry` in `ledger.ts` inside the caller's

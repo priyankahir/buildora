@@ -88,6 +88,7 @@ model Organization {
   projects          Project[]
   leadSources       LeadSource[]
   documentSequences DocumentSequence[]
+  profile           OrganizationProfile?
 
   @@map("organizations")
 }
@@ -161,6 +162,9 @@ model OrganizationMember {
   paymentsRecorded    Payment[]                @relation("PaymentRecorder")
   paymentsReversed    Payment[]                @relation("PaymentReverser")
   receiptsIssued      Receipt[]                @relation("ReceiptIssuer")
+  documentsUploaded   Document[]               @relation("DocumentUploader")
+  documentsDeleted    Document[]               @relation("DocumentDeleter")
+  receiptPrints       ReceiptPrint[]           @relation("ReceiptPrinter")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -1307,6 +1311,7 @@ model Payment {
   reversedBy     OrganizationMember? @relation("PaymentReverser", fields: [organizationId, reversedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   allocations    PaymentAllocation[]
   receipt        Receipt?
+  documents      Document[]
 
   @@unique([organizationId, idempotencyKey])
   @@unique([organizationId, paymentNumber])
@@ -1348,11 +1353,128 @@ model Receipt {
 
   payment  Payment            @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
   issuedBy OrganizationMember @relation("ReceiptIssuer", fields: [organizationId, issuedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  prints   ReceiptPrint[]
 
   @@unique([organizationId, receiptNumber])
   @@unique([organizationId, paymentId])
   @@unique([organizationId, id])
   @@map("receipts")
+}
+
+// ─── Documents, letterhead and receipt prints (Phase 6.5) ───────────────────────
+
+enum DocumentEntityType {
+  PAYMENT
+  ORGANIZATION
+}
+
+enum DocumentCategory {
+  PAYMENT_PROOF
+  ORGANIZATION_LOGO
+}
+
+enum DocumentStatus {
+  PENDING_UPLOAD
+  AVAILABLE
+  REJECTED
+}
+
+enum ReceiptCopyType {
+  ORIGINAL
+  DUPLICATE
+}
+
+enum ReceiptPrintChannel {
+  DOWNLOAD
+  EMAIL
+}
+
+/// A private stored file (payment proof, organization logo). The object lives in
+/// storage under `storage_key` (org/{orgId}/{category}/{entityId}/{documentId}); the
+/// user's file name is only metadata. Soft-deleted, never hard-deleted by the app.
+model Document {
+  id                 String             @id @default(uuid(7)) @db.Uuid
+  organizationId     String             @map("organization_id") @db.Uuid
+  entityType         DocumentEntityType @map("entity_type")
+  category           DocumentCategory
+  /// Set exactly when entity_type = PAYMENT (for ORGANIZATION the entity is the org).
+  paymentId          String?            @map("payment_id") @db.Uuid
+  fileName           String             @map("file_name") @db.VarChar(200)
+  contentType        String             @map("content_type") @db.VarChar(100)
+  sizeBytes          BigInt             @map("size_bytes")
+  storageKey         String             @unique @map("storage_key")
+  status             DocumentStatus     @default(PENDING_UPLOAD)
+  rejectionReason    String?            @map("rejection_reason") @db.VarChar(300)
+  sha256             String?            @db.Char(64)
+  uploadedByMemberId String             @map("uploaded_by_member_id") @db.Uuid
+  /// The upload ticket stops working at this time (PENDING_UPLOAD only).
+  uploadExpiresAt    DateTime           @map("upload_expires_at") @db.Timestamptz(3)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  completedAt        DateTime?          @map("completed_at") @db.Timestamptz(3)
+  deletedAt          DateTime?          @map("deleted_at") @db.Timestamptz(3)
+  deletedByMemberId  String?            @map("deleted_by_member_id") @db.Uuid
+
+  payment    Payment?              @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  uploadedBy OrganizationMember    @relation("DocumentUploader", fields: [organizationId, uploadedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  deletedBy  OrganizationMember?   @relation("DocumentDeleter", fields: [organizationId, deletedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  logoOfOrgs OrganizationProfile[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, paymentId, category])
+  @@index([organizationId, entityType, category])
+  @@index([organizationId, uploadedByMemberId])
+  @@index([organizationId, deletedByMemberId])
+  @@map("documents")
+}
+
+/// Letterhead and bank details printed on PDFs (one row per organization).
+model OrganizationProfile {
+  organizationId    String   @id @map("organization_id") @db.Uuid
+  addressLine       String?  @map("address_line") @db.VarChar(300)
+  city              String?  @db.VarChar(100)
+  state             String?  @db.VarChar(100)
+  pincode           String?  @db.VarChar(6)
+  phone             String?  @db.VarChar(20)
+  email             String?  @db.VarChar(254)
+  website           String?  @db.VarChar(200)
+  reraNumber        String?  @map("rera_number") @db.VarChar(100)
+  bankAccountName   String?  @map("bank_account_name") @db.VarChar(200)
+  bankName          String?  @map("bank_name") @db.VarChar(200)
+  bankAccountNumber String?  @map("bank_account_number") @db.VarChar(20)
+  bankIfsc          String?  @map("bank_ifsc") @db.VarChar(11)
+  bankBranch        String?  @map("bank_branch") @db.VarChar(200)
+  letterFooter      String?  @map("letter_footer") @db.VarChar(2000)
+  logoDocumentId    String?  @map("logo_document_id") @db.Uuid
+  /// 0 until the profile form is first saved (a logo upload alone creates the row at 0).
+  version           Int      @default(0)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  logo         Document?    @relation(fields: [organizationId, logoDocumentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([organizationId, logoDocumentId])
+  @@map("organization_profiles")
+}
+
+/// Every print or email of a receipt. The first ever is the ORIGINAL (at most one per
+/// receipt, partial unique index), later ones are DUPLICATE copies. Insert-only.
+model ReceiptPrint {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  organizationId    String              @map("organization_id") @db.Uuid
+  receiptId         String              @map("receipt_id") @db.Uuid
+  copyType          ReceiptCopyType     @map("copy_type")
+  channel           ReceiptPrintChannel
+  printedByMemberId String              @map("printed_by_member_id") @db.Uuid
+  printedAt         DateTime            @default(now()) @map("printed_at") @db.Timestamptz(3)
+
+  receipt   Receipt            @relation(fields: [organizationId, receiptId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  printedBy OrganizationMember @relation("ReceiptPrinter", fields: [organizationId, printedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, receiptId])
+  @@index([organizationId, printedByMemberId])
+  @@map("receipt_prints")
 }
 
 // ─── Security events (append-only; app role may INSERT only) ────────────────────

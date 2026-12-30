@@ -193,7 +193,17 @@ someone other than the member who drafted it — and corrected only by reversal
 (`finance.journal.reverse`). Closing a fiscal year (`finance.period.close`) blocks all postings dated
 in it.
 
-Payment proof-photo attachments are deferred to Phase 6.5, which adds file storage and PDFs.
+**Receipts and letters (Phase 6.5).** A cleared payment's receipt can be downloaded or emailed
+as a PDF. The very first copy is the ORIGINAL; every later download or email is marked DUPLICATE,
+and every copy is logged with who made it. If the payment later bounces or is reversed, the receipt
+still prints, marked VOID, and can no longer be emailed. Issued demands have a demand letter (with
+the organization's bank details), sold bookings an allotment letter, and every real booking a
+booking form for the customer to sign. All of them carry the organization's letterhead
+(Settings → Letterhead & bank details).
+
+**Payment proofs.** A cheque photo, UPI screenshot or deposit slip can be attached to a payment as
+supporting evidence (not the receipt). Members who can record payments upload and delete them;
+members who can view payments can open them.
 
 ### 3.4 Expense
 `DRAFT → SUBMITTED → APPROVED → PAID` (or `REJECTED`). Approval rules by amount/category/project.

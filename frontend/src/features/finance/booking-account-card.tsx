@@ -23,6 +23,7 @@ import { useBookingStatement } from './api';
 import { InvoiceStatusBadge, PaymentStatusBadge } from './badges';
 import { errorText } from './errors';
 import { RaiseDemandDialog } from './raise-demand-dialog';
+import { DownloadReceiptButton } from './receipt-actions';
 import { RecordPaymentDialog } from './record-payment-dialog';
 
 /** A calendar date (YYYY-MM-DD) as written, whatever the viewer's zone. */
@@ -212,6 +213,13 @@ export function BookingAccountCard({ booking }: { booking: BookingDto }) {
                       <span className="flex items-center gap-2">
                         <span className="tabular-nums">{formatMoney(pay.amount)}</span>
                         <PaymentStatusBadge status={pay.status} />
+                        {pay.receiptNumber ? (
+                          <DownloadReceiptButton
+                            paymentId={pay.id}
+                            receiptNumber={pay.receiptNumber}
+                            iconOnly
+                          />
+                        ) : null}
                       </span>
                     </li>
                   ))}
