@@ -10,7 +10,6 @@ import type {
   StockAdjustmentInput,
   StockBalanceDto,
   StockCancelInput,
-  StockDecisionInput,
   StockDocumentDetailDto,
   StockDocumentDto,
   StockDocumentStatus,
@@ -276,12 +275,6 @@ const MOVEMENT_PATH: Record<MovementKind, string> = {
 export function useRecordMovement(orgId: string) {
   return useStockMutation(orgId, (vars: { kind: MovementKind; input: MovementInput }) =>
     post<StockDocumentDetailDto>(orgId, MOVEMENT_PATH[vars.kind], vars.input),
-  );
-}
-
-export function useDecideAdjustment(orgId: string) {
-  return useStockMutation(orgId, (vars: { documentId: string; input: StockDecisionInput }) =>
-    post<StockDocumentDetailDto>(orgId, `/documents/${vars.documentId}/decision`, vars.input),
   );
 }
 

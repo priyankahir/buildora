@@ -494,7 +494,7 @@ permission), S = soft/archive, N = never deleted (reverse/cancel only).
 | | employees, leave_types, leave_requests, attendance_records | ✓ | – | – | ✓ | S | (org, employee_code) |
 | | legal_approvals, compliance_items (RERA, NOC, expiry dates) | ✓ | ✓ | – | ✓ | S | – |
 | | tasks, comments | ✓ | opt | – | – | H | – |
-| | approval_rules, approval_requests, approval_actions | ✓ | opt | – | ✓ | N | – |
+| | approval_rules (+ approval_rule_steps: ordered roles; Phase 7.3), approval_requests (+ approval_request_steps: copied steps, who acted, comment) | ✓ | opt | amount ✓ | ✓ | S (rules archived) / N (requests and decided steps frozen by trigger) | one active rule per (org, type, project, min_amount); one PENDING request per document |
 | | notifications | ✓ | – | – | – | H (retention) | – |
 | | documents, document_versions, document_links | ✓ | opt | – | ✓ | S + retention | (org, storage_key) |
 | | audit_logs | ✓ | opt | – | – | N (append-only) | – |

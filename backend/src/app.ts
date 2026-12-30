@@ -30,7 +30,11 @@ import { ledgerRoutes } from './modules/finance/ledger.routes.js';
 import { receivablesRoutes } from './modules/finance/receivables.routes.js';
 import { createCrmService } from './modules/crm/crm.service.js';
 import { customersRoutes } from './modules/customers/customers.routes.js';
+import { createApprovalRulesService } from './modules/approvals/approval-rules.service.js';
+import { approvalRulesRoutes, approvalsRoutes } from './modules/approvals/approvals.routes.js';
+import { createApprovalsService } from './modules/approvals/approvals.service.js';
 import { stockRoutes } from './modules/stock/stock.routes.js';
+import { stockAdjustmentApprovalHandler } from './modules/stock/stock-documents.service.js';
 import { createStockService } from './modules/stock/stock.service.js';
 import { vendorsRoutes } from './modules/vendors/vendors.routes.js';
 import { createVendorsService } from './modules/vendors/vendors.service.js';
@@ -192,6 +196,21 @@ export function createApp(deps: AppDependencies): Express {
     ),
   );
   registry.mount(tenant, '/stock', stockRoutes(createStockService(prisma)));
+  registry.mount(
+    tenant,
+    '/approvals',
+    approvalsRoutes(
+      createApprovalsService({
+        prisma,
+        handlers: { STOCK_ADJUSTMENT: stockAdjustmentApprovalHandler },
+      }),
+    ),
+  );
+  registry.mount(
+    tenant,
+    '/approval-rules',
+    approvalRulesRoutes(createApprovalRulesService(prisma)),
+  );
   registry.mount(tenant, '/payment-plans', paymentPlansRoutes(createPaymentPlansService(prisma)));
   registry.mount(tenant, '/bookings', bookingsRoutes(createBookingsService(prisma)));
   registry.mount(tenant, '/finance', receivablesRoutes(prisma));

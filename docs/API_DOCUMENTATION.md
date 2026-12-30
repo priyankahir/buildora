@@ -386,8 +386,12 @@ money 2. Valuation: weighted average cost per warehouse.
 | `POST /stock/returns` | `inventory.stock.issue` | Same body. At most what the project received from that warehouse, net of earlier returns; valued at what the project was charged. `RET-00001` |
 | `POST /stock/transfers` | `inventory.stock.transfer` | `{ warehouseId, toWarehouseId, documentDate, notes?, lines }`. Out and in together at the same value. `TRF-00001` |
 | `POST /stock/adjustments` | `inventory.stock.adjust` | `{ warehouseId, reason: OPENING_STOCK\|PHYSICAL_COUNT\|DAMAGE\|OTHER, documentDate, notes (required for OTHER), lines: [{ itemId, quantity, direction: IN\|OUT, unitCost (IN only) }] }`. Waits (`PENDING_APPROVAL`), stock unchanged. `ADJ-00001` |
-| `POST /stock/documents/{id}/decision` | `inventory.adjust.approve` | `{ decision: APPROVE\|REJECT, reason (to reject), version }`. **Someone other than the requester** (403, also a database CHECK). Approving posts it: IN at the entered rate, OUT at the current average cost |
-| `POST /stock/documents/{id}/withdraw` | `inventory.stock.adjust` | `{ version }`; only the requester, only while waiting |
+| `POST /stock/documents/{id}/withdraw` | `inventory.stock.adjust` | `{ version }`; only the requester, only while waiting (also cancels its approval request) |
+
+Adjustments are decided through the approvals engine since Phase 7.3 (`POST /approvals/{id}/decision`,
+below); the 7.2 route `POST /stock/documents/{id}/decision` was removed. `GET /stock/documents/{id}`
+carries `approval` (the latest request, with its steps and `canAct`) for adjustments. Approving the
+last step posts the adjustment: IN at the entered rate, OUT at the current average cost.
 
 Rules for every movement: active warehouses, items and project of this organization (422 with the
 field); the date is not in the future (organization time zone); stock never goes negative → 409
@@ -396,6 +400,32 @@ document numbers stay gapless after a failure. Posted documents and ledger rows 
 mistake is corrected with a return, a transfer back or an adjustment. Audit actions:
 `inventory_item.created|updated|archived`, `warehouse.created|updated|archived`, `stock.issued`,
 `stock.returned`, `stock.transferred`, `stock.adjustment_requested|approved|rejected|withdrawn`.
+
+### Added in Phase 7.3 (approvals engine)
+
+One engine for documents that need approval: stock adjustments now, purchase requests and orders
+in 7.4, vendor bills in 7.5. A document sent for approval gets an **approval request**; its steps
+come from the matching **approval rule** (copied, so editing a rule never changes a request already
+waiting). Without a rule there is one step: anyone with the type's approve permission
+(`inventory.adjust.approve`, `procurement.request.approve`, `procurement.po.approve`).
+
+| Method & path | Permission | Notes |
+| --- | --- | --- |
+| `GET /approvals` | any member | `?scope=mine` (default: waiting for me now), `requested` (I sent), `all` (needs `org.settings.manage`, else 403); `&entityType=&status=&cursor=&pageSize`. Newest first |
+| `GET /approvals/count` | any member | `{ waitingForMe }` |
+| `GET /approvals/{id}` | any member | Only the requester, people who acted, possible approvers and settings managers see it; others 404 |
+| `POST /approvals/{id}/decision` | `approval.act` (organization-wide or in the request's project) | `{ decision: APPROVE\|REJECT, comment (required to reject), version }`. Only for the **current step**, by someone who holds its role (organization-wide or for the document's project) or, on a default step, the permission. Never the requester; one person decides at most one step (403; also database triggers). Stale `version` → 409; already decided → 422. Rejecting ends the request and the document; approving the last step completes the document |
+| `GET /approval-rules` | `org.settings.view` | `?entityType=&includeArchived=true` |
+| `POST /approval-rules` | `org.settings.manage` | `{ name, entityType, minAmount (default 0), projectId (null = all projects), steps: [{ roleId }] (1–5, in order) }`. One active rule per (type, project, amount) → 409; a role or project not of this organization → 422 |
+| `PUT /approval-rules/{id}` | `org.settings.manage` | Full replacement with `version`; steps are replaced as a whole |
+| `POST /approval-rules/{id}/archive` | `org.settings.manage` | 204; new documents stop using it |
+
+Which rule applies: rules of the document's type whose amount is at most the document's value; a
+rule for the document's project beats an all-projects rule; then the highest amount. Stock
+adjustments are valued for this at IN quantity × rate plus OUT quantity × current average cost.
+Deleting a custom role that a rule or a past request uses → 409 `CONFLICT`. Audit actions:
+`approval_rule.created|updated|archived`, `approval.requested`, `approval.step_approved`,
+`approval.approved`, `approval.rejected`, `approval.cancelled`.
 
 ## 7. Planned resource map
 

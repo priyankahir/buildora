@@ -1,6 +1,6 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–6 complete (MVP release candidate). Phase 7 in progress: slices 7.1–7.2 done.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–6 complete (MVP release candidate). Phase 7 in progress: slices 7.1–7.3 done.**
 
 Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
 (done)**, **6.3 bookings (done)**, **6.4 finance (done)**, **6.5 PDF documents (+ payment proof
@@ -8,9 +8,25 @@ attachments) (done)**, **6.6 dashboard & sample data (done)**, **6.7 end-to-end 
 candidate (done)**.
 
 Phase 7 (operations) is delivered in slices, purchasing first: **7.1 vendors & contractors
-(done)**, **7.2 inventory (items, warehouses, stock ledger) (done)**, 7.3 approvals engine, 7.4 purchasing
+(done)**, **7.2 inventory (items, warehouses, stock ledger) (done)**, **7.3 approvals engine (done)**, 7.4 purchasing
 (request → quotation → purchase order → goods receipt), 7.5 vendor bills, vendor payments &
 expenses, 7.6 construction (milestones, work orders, daily site reports, inspections).
+
+Phase 7.3 results: one approvals engine (`modules/approvals`, **Approvals** inbox and **Settings →
+Approval rules**). Admins set rules per document type: from an amount, for one project or all
+projects, with 1–5 ordered steps, each a role; without a rule one person with the type's approve
+permission decides, so nothing needs setting up. Steps are copied into each request, so rule edits
+affect only later documents. The requester never decides and one person decides at most one step
+(service and database triggers); decided requests are frozen. Stock adjustments moved onto the
+engine (their own decision route was removed; the document page shows the steps and Approve/Reject
+when it is the member's turn). Inbox tabs: Waiting for me, Requested by me, All (settings
+managers). Deleting a role used by a rule now gives a clear 409. Two additive migrations
+(`20261231150000_approvals_engine`: four tables, three enums, CHECKs, triggers, privileges, and
+approval requests for adjustments already waiting; `20261231150100_approval_request_label_guard`:
+freezes the document label and rule name too). No new permissions. Purchase requests/orders (7.4)
+and vendor bills (7.5) will plug in. Not yet: specific members as approvers, notifications and
+reminders, delegation. 873 automated tests (backend 559, frontend 229, shared 78, end-to-end 7; the
+end-to-end suite was not rerun: approvals are not on the MVP path).
 
 Phase 7.2 results: materials inventory (`modules/stock`, **Inventory & materials** screens). Items
 with gapless codes (`ITM-00001`), a unit and a reorder level ("Low stock"); central stores and

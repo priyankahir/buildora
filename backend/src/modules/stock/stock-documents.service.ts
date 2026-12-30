@@ -5,7 +5,6 @@ import {
   type CursorPageMeta,
   type StockAdjustmentInput,
   type StockCancelInput,
-  type StockDecisionInput,
   type StockDocumentDetailDto,
   type StockDocumentDto,
   type StockDocumentListQuery,
@@ -19,6 +18,8 @@ import { AppError } from '../../shared/errors/app-error.js';
 import { uuidv7 } from '../../shared/ids.js';
 import { toCursorPage } from '../../shared/pagination.js';
 import type { TenantContext } from '../../types/context.js';
+import { approvalFor, cancelApproval, openApproval } from '../approvals/approval-engine.js';
+import type { ApprovalHandler } from '../approvals/approvals.service.js';
 import { writeAudit } from '../audit/audit.writer.js';
 import { invalidField } from '../bookings/booking-common.js';
 import { todayIn } from '../bookings/booking-pricing.js';
@@ -49,6 +50,32 @@ const D = (v: string | number | Prisma.Decimal) => new Prisma.Decimal(v);
 const notFound = () => new AppError(ErrorCode.NOT_FOUND, 'Stock document not found.');
 const invalidState = (message: string) => new AppError(ErrorCode.INVALID_STATE, message);
 
+/**
+ * What an adjustment is worth, to choose its approval rule: IN lines at the entered rate,
+ * OUT lines at the store's current average cost (the exact value is set when approved).
+ */
+async function estimateAdjustment(
+  tx: TenantTx,
+  ctx: TenantContext,
+  input: StockAdjustmentInput,
+): Promise<Prisma.Decimal> {
+  const balances = await tx.stockBalance.findMany({
+    where: {
+      organizationId: ctx.organizationId,
+      warehouseId: input.warehouseId,
+      itemId: { in: input.lines.map((l) => l.itemId) },
+    },
+    select: { itemId: true, quantity: true, value: true },
+  });
+  const avg = new Map(
+    balances.map((b) => [b.itemId, b.quantity.gt(0) ? b.value.div(b.quantity) : D(0)]),
+  );
+  return input.lines.reduce((sum, l) => {
+    const rate = l.direction === 'IN' ? D(l.unitCost ?? 0) : (avg.get(l.itemId) ?? D(0));
+    return sum.add(rate.mul(l.quantity));
+  }, D(0));
+}
+
 const sequenceKey = (type: StockDocumentType) => `stock_${type.toLowerCase()}`;
 const dateOnly = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
@@ -64,7 +91,11 @@ interface DocumentScope {
  * an active project (issues/returns), a date that is not in the future. A site store
  * only serves its own project. Returns the names used in error messages.
  */
-async function checkScope(tx: TenantTx, ctx: TenantContext, s: DocumentScope): Promise<StockNames> {
+async function checkScope(
+  tx: TenantTx,
+  ctx: TenantContext,
+  s: DocumentScope,
+): Promise<StockNames & { warehouseProjectId: string | null }> {
   const today = todayIn(await loadOrgTimeZone(tx, ctx.organizationId));
   if (s.documentDate > today) throw invalidField('documentDate', 'Cannot be in the future');
 
@@ -97,6 +128,7 @@ async function checkScope(tx: TenantTx, ctx: TenantContext, s: DocumentScope): P
   return {
     items: new Map(items.map((i) => [i.id, { name: i.name, unit: i.unit }])),
     warehouses: new Map(warehouses.map((w) => [w.id, { code: w.code }])),
+    warehouseProjectId: warehouses.find((w) => w.id === s.warehouseIds[0])?.projectId ?? null,
   };
 }
 
@@ -109,7 +141,9 @@ async function reload(tx: TenantTx, ctx: TenantContext, id: string): Promise<Doc
 async function detail(tx: TenantTx, ctx: TenantContext, row: DocumentRow) {
   const lines = await listLines(tx, ctx.organizationId, row.id);
   const txns = await listDocumentTransactions(tx, ctx.organizationId, row.id);
-  return toDocumentDetailDto(row, lines, txns);
+  const approval =
+    row.type === 'ADJUSTMENT' ? await approvalFor(tx, ctx, 'STOCK_ADJUSTMENT', row.id) : null;
+  return { ...toDocumentDetailDto(row, lines, txns), approval };
 }
 
 /** One readable line per move, e.g. "Cement OPC 53: OUT 10 BAG in MAIN, value 4200.00". */
@@ -119,6 +153,98 @@ const auditLines = (planned: PlannedMove[], names: StockNames) =>
     const code = names.warehouses.get(p.warehouseId)?.code ?? p.warehouseId;
     return `${item?.name ?? p.itemId}: ${p.direction} ${p.quantity.toString()} ${item?.unit ?? ''} in ${code}, value ${p.value.toFixed(2)}`;
   });
+
+/** Lock a waiting adjustment for a decision or withdrawal. */
+async function lockPending(
+  tx: TenantTx,
+  ctx: TenantContext,
+  documentId: string,
+  version: number,
+): Promise<DocumentRow> {
+  await lockDocumentRow(tx, ctx.organizationId, documentId);
+  const row = await reload(tx, ctx, documentId);
+  if (row.type !== 'ADJUSTMENT' || row.status !== 'PENDING_APPROVAL') {
+    throw invalidState('Only an adjustment waiting for approval can be decided or withdrawn.');
+  }
+  if (row.version !== version) throw versionConflict();
+  return row;
+}
+
+/**
+ * What happens to a stock adjustment when its approval request completes (approvals
+ * engine, Phase 7.3). Runs in the decision's transaction after the request is locked.
+ * Approving posts it now: IN lines at the entered rate, OUT lines at the current average
+ * cost (INSUFFICIENT_STOCK rolls the whole decision back). The deciding member is recorded
+ * as the decider (never the requester: engine and database CHECK).
+ */
+export const stockAdjustmentApprovalHandler: ApprovalHandler = {
+  async onApproved(tx, ctx, documentId) {
+    const pending = await reload(tx, ctx, documentId);
+    const doc = await lockPending(tx, ctx, documentId, pending.version);
+    const now = new Date();
+    const lines = await listLines(tx, ctx.organizationId, doc.id);
+    const names = await checkScope(tx, ctx, {
+      warehouseIds: [doc.warehouseId],
+      itemIds: lines.map((l) => l.itemId),
+      documentDate: doc.documentDate.toISOString().slice(0, 10),
+    });
+    const moves: MoveInput[] = lines.map((l, i) => ({
+      lineId: l.id,
+      lineIndex: i,
+      warehouseId: doc.warehouseId,
+      itemId: l.itemId,
+      type: 'ADJUSTMENT',
+      direction: l.direction as 'IN' | 'OUT',
+      quantity: l.quantity,
+      projectId: null,
+      ...(l.unitCost ? { unitCost: l.unitCost } : {}),
+    }));
+    const planned = await planMoves(tx, ctx.organizationId, moves, names);
+    await writeMoves(tx, ctx, doc.id, planned);
+    const totalValue = documentValue(planned, 'net');
+    const updated = await tx.stockDocument.updateMany({
+      where: { id: doc.id, organizationId: ctx.organizationId, version: doc.version },
+      data: {
+        status: 'POSTED',
+        decidedByMemberId: ctx.memberId,
+        decidedAt: now,
+        postedAt: now,
+        totalValue,
+        version: { increment: 1 },
+      },
+    });
+    if (updated.count === 0) throw versionConflict();
+    await writeAudit(tx, ctx, {
+      action: 'stock.adjustment_approved',
+      entityType: 'stock_document',
+      entityId: doc.id,
+      entityLabel: doc.documentNumber,
+      after: { totalValue: totalValue.toFixed(2), lines: auditLines(planned, names) },
+    });
+  },
+
+  async onRejected(tx, ctx, documentId, reason) {
+    const pending = await reload(tx, ctx, documentId);
+    const doc = await lockPending(tx, ctx, documentId, pending.version);
+    await tx.stockDocument.updateMany({
+      where: { id: doc.id, organizationId: ctx.organizationId },
+      data: {
+        status: 'REJECTED',
+        decidedByMemberId: ctx.memberId,
+        decidedAt: new Date(),
+        rejectionReason: reason,
+        version: { increment: 1 },
+      },
+    });
+    await writeAudit(tx, ctx, {
+      action: 'stock.adjustment_rejected',
+      entityType: 'stock_document',
+      entityId: doc.id,
+      entityLabel: doc.documentNumber,
+      after: { reason },
+    });
+  },
+};
 
 /** Stock documents: issues, returns and transfers post at once; adjustments need approval. */
 export function createStockDocumentsService(prisma: PrismaClient) {
@@ -243,22 +369,6 @@ export function createStockDocumentsService(prisma: PrismaClient) {
     });
   }
 
-  /** Lock a waiting adjustment for a decision or withdrawal. */
-  async function lockPending(
-    tx: TenantTx,
-    ctx: TenantContext,
-    documentId: string,
-    version: number,
-  ): Promise<DocumentRow> {
-    await lockDocumentRow(tx, ctx.organizationId, documentId);
-    const row = await reload(tx, ctx, documentId);
-    if (row.type !== 'ADJUSTMENT' || row.status !== 'PENDING_APPROVAL') {
-      throw invalidState('Only an adjustment waiting for approval can be decided or withdrawn.');
-    }
-    if (row.version !== version) throw versionConflict();
-    return row;
-  }
-
   return {
     async listDocuments(
       ctx: TenantContext,
@@ -327,6 +437,13 @@ export function createStockDocumentsService(prisma: PrismaClient) {
             unitCost: l.direction === 'IN' && l.unitCost ? D(l.unitCost) : null,
           })),
         });
+        await openApproval(tx, ctx, {
+          entityType: 'STOCK_ADJUSTMENT',
+          entityId: id,
+          entityLabel: documentNumber,
+          amount: await estimateAdjustment(tx, ctx, input),
+          projectId: names.warehouseProjectId,
+        });
         await writeAudit(tx, ctx, {
           action: 'stock.adjustment_requested',
           entityType: 'stock_document',
@@ -348,89 +465,6 @@ export function createStockDocumentsService(prisma: PrismaClient) {
       });
     },
 
-    /**
-     * Approve (stock moves now, valued at today's average cost for OUT lines) or reject.
-     * Always by someone other than the requester (also a database CHECK).
-     */
-    async decideAdjustment(
-      ctx: TenantContext,
-      documentId: string,
-      input: StockDecisionInput,
-    ): Promise<StockDocumentDetailDto> {
-      return withTenant(prisma, ctx, async (tx) => {
-        const doc = await lockPending(tx, ctx, documentId, input.version);
-        if (doc.requestedByMemberId === ctx.memberId) {
-          throw new AppError(
-            ErrorCode.FORBIDDEN,
-            'You requested this adjustment, so someone else must approve or reject it.',
-          );
-        }
-        const now = new Date();
-        if (input.decision === 'REJECT') {
-          const updated = await tx.stockDocument.updateMany({
-            where: { id: doc.id, organizationId: ctx.organizationId, version: input.version },
-            data: {
-              status: 'REJECTED',
-              decidedByMemberId: ctx.memberId,
-              decidedAt: now,
-              rejectionReason: input.reason ?? null,
-              version: { increment: 1 },
-            },
-          });
-          if (updated.count === 0) throw versionConflict();
-          await writeAudit(tx, ctx, {
-            action: 'stock.adjustment_rejected',
-            entityType: 'stock_document',
-            entityId: doc.id,
-            entityLabel: doc.documentNumber,
-            after: { reason: input.reason ?? null },
-          });
-          return detail(tx, ctx, await reload(tx, ctx, doc.id));
-        }
-
-        const lines = await listLines(tx, ctx.organizationId, doc.id);
-        const names = await checkScope(tx, ctx, {
-          warehouseIds: [doc.warehouseId],
-          itemIds: lines.map((l) => l.itemId),
-          documentDate: doc.documentDate.toISOString().slice(0, 10),
-        });
-        const moves: MoveInput[] = lines.map((l, i) => ({
-          lineId: l.id,
-          lineIndex: i,
-          warehouseId: doc.warehouseId,
-          itemId: l.itemId,
-          type: 'ADJUSTMENT',
-          direction: l.direction as 'IN' | 'OUT',
-          quantity: l.quantity,
-          projectId: null,
-          ...(l.unitCost ? { unitCost: l.unitCost } : {}),
-        }));
-        const planned = await planMoves(tx, ctx.organizationId, moves, names);
-        await writeMoves(tx, ctx, doc.id, planned);
-        const totalValue = documentValue(planned, 'net');
-        const updated = await tx.stockDocument.updateMany({
-          where: { id: doc.id, organizationId: ctx.organizationId, version: input.version },
-          data: {
-            status: 'POSTED',
-            decidedByMemberId: ctx.memberId,
-            decidedAt: now,
-            postedAt: now,
-            totalValue,
-            version: { increment: 1 },
-          },
-        });
-        if (updated.count === 0) throw versionConflict();
-        await writeAudit(tx, ctx, {
-          action: 'stock.adjustment_approved',
-          entityType: 'stock_document',
-          entityId: doc.id,
-          entityLabel: doc.documentNumber,
-          after: { totalValue: totalValue.toFixed(2), lines: auditLines(planned, names) },
-        });
-        return detail(tx, ctx, await reload(tx, ctx, doc.id));
-      });
-    },
-
     /** The requester withdraws a waiting adjustment. */
     async withdrawAdjustment(
       ctx: TenantContext,
@@ -438,6 +472,8 @@ export function createStockDocumentsService(prisma: PrismaClient) {
       input: StockCancelInput,
     ): Promise<StockDocumentDetailDto> {
       return withTenant(prisma, ctx, async (tx) => {
+        // Lock order: the approval request first, then the document.
+        await cancelApproval(tx, ctx, 'STOCK_ADJUSTMENT', documentId);
         const doc = await lockPending(tx, ctx, documentId, input.version);
         if (doc.requestedByMemberId !== ctx.memberId) {
           throw new AppError(

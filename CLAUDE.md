@@ -6,8 +6,20 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 ## Current phase
 
 Phase 0 approved (2026-12-25). **Phases 1–6 complete (MVP release candidate). Phase 7 (operations)
-in progress, purchasing first: 7.1 vendors & contractors and 7.2 inventory done;** next 7.3
-approvals engine, 7.4 purchasing (PR → PO → GRN), 7.5 payables & expenses, 7.6 construction.
+in progress, purchasing first: 7.1 vendors & contractors, 7.2 inventory and 7.3 approvals engine
+done;** next 7.4 purchasing (PR → PO → GRN), 7.5 payables & expenses, 7.6 construction.
+
+Approval patterns (Phase 7.3, `modules/approvals`):
+- A document that needs approval calls `openApproval(tx, ctx, { entityType, entityId, entityLabel,
+  amount, projectId })` in its own transaction and registers an `ApprovalHandler` (`onApproved`,
+  `onRejected`) in `app.ts`; the engine calls it in the decision's transaction. New types extend
+  `APPROVAL_ENTITY_TYPES`, `APPROVAL_DEFAULT_PERMISSION` and the frontend `approvals/links.ts`.
+- Lock order: the approval request first, then the document. Withdrawals call `cancelApproval`
+  before locking the document. Handlers re-check the document is still waiting.
+- Steps are copied from the rule (role per step) or one default step (the type's approve
+  permission). Requester never decides; one person at most one step (service + triggers).
+- Documents show `approval: ApprovalRequestDto | null` (`approvalFor`) and the shared
+  `ApprovalCard`; never build a module-specific approve route.
 
 Stock patterns (Phase 7.2, `modules/stock`; the older `modules/inventory` is property units):
 - Every stock movement goes through `planMoves` → `writeMoves` (`stock-posting.ts`) in the caller's
@@ -16,7 +28,8 @@ Stock patterns (Phase 7.2, `modules/stock`; the older `modules/inventory` is pro
   Goods receipts (7.4) add a RECEIPT document with IN moves carrying the PO rate.
 - Ledger rows and document lines are append-only; a document changes only while PENDING_APPROVAL
   (triggers). Corrections are new documents. Take the document number after planning (gapless).
-- Adjustments: four-eyes (`inventory.adjust.approve`, requester never decides; DB CHECK too).
+- Adjustments go through the approvals engine (default step `inventory.adjust.approve`; requester
+  never decides; DB CHECK too).
 
 Vendor patterns (Phase 7.1, `modules/vendors`):
 - One `vendors` list; `isSupplier` → `vendor.*`, `isContractor` → `contractor.*`. See = view of ANY

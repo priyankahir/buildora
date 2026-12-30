@@ -134,49 +134,52 @@ model OrganizationMember {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization        Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  user                User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  roles               MemberRole[]
-  invitationsSent     OrganizationInvitation[]
-  projectsCreated     Project[]
-  leadsAssigned       Lead[]                   @relation("LeadAssignee")
-  leadsCreated        Lead[]                   @relation("LeadCreator")
-  followUpsAssigned   FollowUp[]               @relation("FollowUpAssignee")
-  followUpsCreated    FollowUp[]               @relation("FollowUpCreator")
-  followUpsCompleted  FollowUp[]               @relation("FollowUpCompleter")
-  leadActivities      LeadActivity[]
-  siteVisitsConducted SiteVisit[]              @relation("SiteVisitConductor")
-  siteVisitsCreated   SiteVisit[]              @relation("SiteVisitCreator")
-  customersCreated    Customer[]
-  kycVerified         CustomerKyc[]
-  paymentPlansCreated PaymentPlan[]            @relation("PaymentPlanCreator")
-  bookingsSold        Booking[]                @relation("BookingSalesMember")
-  bookingsHeld        Booking[]                @relation("BookingHolder")
-  bookingsDecided     Booking[]                @relation("BookingDecider")
-  bookingEvents       BookingEvent[]           @relation("BookingEventActor")
-  bookingsCancelled   BookingCancellation[]    @relation("BookingCanceller")
-  bookingsTransferred BookingTransfer[]        @relation("BookingTransferrer")
-  fiscalYearsClosed   FiscalYear[]             @relation("FiscalYearCloser")
-  journalsCreated     JournalEntry[]           @relation("JournalCreator")
-  journalsPosted      JournalEntry[]           @relation("JournalPoster")
-  invoicesCreated     Invoice[]                @relation("InvoiceCreator")
-  invoicesIssued      Invoice[]                @relation("InvoiceIssuer")
-  paymentsRecorded    Payment[]                @relation("PaymentRecorder")
-  paymentsReversed    Payment[]                @relation("PaymentReverser")
-  receiptsIssued      Receipt[]                @relation("ReceiptIssuer")
-  documentsUploaded   Document[]               @relation("DocumentUploader")
-  documentsDeleted    Document[]               @relation("DocumentDeleter")
-  receiptPrints       ReceiptPrint[]           @relation("ReceiptPrinter")
-  impersonationsStarted ImpersonationSession[] @relation("ImpersonationActor")
-  impersonatedIn        ImpersonationSession[] @relation("ImpersonationTarget")
-  vendorsCreated        Vendor[]               @relation("VendorCreator")
-  bankChangesRequested  VendorBankAccount[]    @relation("VendorBankRequester")
-  bankChangesDecided    VendorBankAccount[]    @relation("VendorBankDecider")
-  inventoryItemsCreated InventoryItem[]        @relation("InventoryItemCreator")
-  warehousesCreated     Warehouse[]            @relation("WarehouseCreator")
-  stockDocsRequested    StockDocument[]        @relation("StockDocRequester")
-  stockDocsDecided      StockDocument[]        @relation("StockDocDecider")
-  stockTransactions     StockTransaction[]     @relation("StockTxnActor")
+  organization          Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user                  User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  roles                 MemberRole[]
+  invitationsSent       OrganizationInvitation[]
+  projectsCreated       Project[]
+  leadsAssigned         Lead[]                   @relation("LeadAssignee")
+  leadsCreated          Lead[]                   @relation("LeadCreator")
+  followUpsAssigned     FollowUp[]               @relation("FollowUpAssignee")
+  followUpsCreated      FollowUp[]               @relation("FollowUpCreator")
+  followUpsCompleted    FollowUp[]               @relation("FollowUpCompleter")
+  leadActivities        LeadActivity[]
+  siteVisitsConducted   SiteVisit[]              @relation("SiteVisitConductor")
+  siteVisitsCreated     SiteVisit[]              @relation("SiteVisitCreator")
+  customersCreated      Customer[]
+  kycVerified           CustomerKyc[]
+  paymentPlansCreated   PaymentPlan[]            @relation("PaymentPlanCreator")
+  bookingsSold          Booking[]                @relation("BookingSalesMember")
+  bookingsHeld          Booking[]                @relation("BookingHolder")
+  bookingsDecided       Booking[]                @relation("BookingDecider")
+  bookingEvents         BookingEvent[]           @relation("BookingEventActor")
+  bookingsCancelled     BookingCancellation[]    @relation("BookingCanceller")
+  bookingsTransferred   BookingTransfer[]        @relation("BookingTransferrer")
+  fiscalYearsClosed     FiscalYear[]             @relation("FiscalYearCloser")
+  journalsCreated       JournalEntry[]           @relation("JournalCreator")
+  journalsPosted        JournalEntry[]           @relation("JournalPoster")
+  invoicesCreated       Invoice[]                @relation("InvoiceCreator")
+  invoicesIssued        Invoice[]                @relation("InvoiceIssuer")
+  paymentsRecorded      Payment[]                @relation("PaymentRecorder")
+  paymentsReversed      Payment[]                @relation("PaymentReverser")
+  receiptsIssued        Receipt[]                @relation("ReceiptIssuer")
+  documentsUploaded     Document[]               @relation("DocumentUploader")
+  documentsDeleted      Document[]               @relation("DocumentDeleter")
+  receiptPrints         ReceiptPrint[]           @relation("ReceiptPrinter")
+  impersonationsStarted ImpersonationSession[]   @relation("ImpersonationActor")
+  impersonatedIn        ImpersonationSession[]   @relation("ImpersonationTarget")
+  vendorsCreated        Vendor[]                 @relation("VendorCreator")
+  bankChangesRequested  VendorBankAccount[]      @relation("VendorBankRequester")
+  bankChangesDecided    VendorBankAccount[]      @relation("VendorBankDecider")
+  inventoryItemsCreated InventoryItem[]          @relation("InventoryItemCreator")
+  warehousesCreated     Warehouse[]              @relation("WarehouseCreator")
+  stockDocsRequested    StockDocument[]          @relation("StockDocRequester")
+  stockDocsDecided      StockDocument[]          @relation("StockDocDecider")
+  stockTransactions     StockTransaction[]       @relation("StockTxnActor")
+  approvalRulesCreated  ApprovalRule[]           @relation("ApprovalRuleCreator")
+  approvalsRequested    ApprovalRequest[]        @relation("ApprovalRequester")
+  approvalStepsActed    ApprovalRequestStep[]    @relation("ApprovalStepActor")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -207,9 +210,11 @@ model Role {
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  permissions  RolePermission[]
-  members      MemberRole[]
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  permissions          RolePermission[]
+  members              MemberRole[]
+  approvalRuleSteps    ApprovalRuleStep[]
+  approvalRequestSteps ApprovalRequestStep[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -293,20 +298,22 @@ model Project {
   createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organization Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  createdBy    OrganizationMember @relation(fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  buildings    Building[]
-  memberRoles  MemberRole[]
-  leads        Lead[]
-  siteVisits   SiteVisit[]
-  paymentPlans PaymentPlan[]
-  bookings     Booking[]
-  journalLines JournalEntryLine[]
-  invoices     Invoice[]
-  payments     Payment[]
-  warehouses   Warehouse[]
-  stockDocuments StockDocument[]
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdBy         OrganizationMember @relation(fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  buildings         Building[]
+  memberRoles       MemberRole[]
+  leads             Lead[]
+  siteVisits        SiteVisit[]
+  paymentPlans      PaymentPlan[]
+  bookings          Booking[]
+  journalLines      JournalEntryLine[]
+  invoices          Invoice[]
+  payments          Payment[]
+  warehouses        Warehouse[]
+  stockDocuments    StockDocument[]
   stockTransactions StockTransaction[]
+  approvalRules     ApprovalRule[]
+  approvalRequests  ApprovalRequest[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -1899,12 +1906,12 @@ model Warehouse {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  project        Project?           @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  createdBy      OrganizationMember @relation("WarehouseCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  balances       StockBalance[]
-  documentsFrom  StockDocument[]    @relation("StockDocWarehouse")
-  documentsTo    StockDocument[]    @relation("StockDocToWarehouse")
-  transactions   StockTransaction[]
+  project       Project?           @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy     OrganizationMember @relation("WarehouseCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  balances      StockBalance[]
+  documentsFrom StockDocument[]    @relation("StockDocWarehouse")
+  documentsTo   StockDocument[]    @relation("StockDocToWarehouse")
+  transactions  StockTransaction[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -2051,4 +2058,122 @@ model StockBalance {
   @@id([organizationId, warehouseId, itemId])
   @@index([organizationId, itemId])
   @@map("stock_balances")
+}
+
+// ─── Approvals engine (Phase 7.3) ────────────────────────────────────────────────
+
+enum ApprovalEntityType {
+  STOCK_ADJUSTMENT
+  PURCHASE_REQUEST
+  PURCHASE_ORDER
+}
+
+/// Who approves a document type from an amount (optionally for one project). Archived, never deleted.
+model ApprovalRule {
+  id                String             @id @default(uuid(7)) @db.Uuid
+  organizationId    String             @map("organization_id") @db.Uuid
+  name              String             @db.VarChar(100)
+  entityType        ApprovalEntityType @map("entity_type")
+  minAmount         Decimal            @default(0) @map("min_amount") @db.Decimal(18, 2)
+  /// NULL = every project.
+  projectId         String?            @map("project_id") @db.Uuid
+  archivedAt        DateTime?          @map("archived_at") @db.Timestamptz(3)
+  createdByMemberId String             @map("created_by_member_id") @db.Uuid
+  version           Int                @default(1)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project   Project?           @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy OrganizationMember @relation("ApprovalRuleCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  steps     ApprovalRuleStep[]
+  requests  ApprovalRequest[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, entityType])
+  @@map("approval_rules")
+}
+
+/// The ordered steps of a rule (replaced as a whole when the rule is edited).
+model ApprovalRuleStep {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  ruleId         String @map("rule_id") @db.Uuid
+  stepNo         Int    @map("step_no")
+  roleId         String @map("role_id") @db.Uuid
+
+  rule ApprovalRule @relation(fields: [organizationId, ruleId], references: [organizationId, id], onDelete: Cascade, onUpdate: Restrict)
+  role Role         @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, ruleId, stepNo])
+  @@unique([organizationId, id])
+  @@map("approval_rule_steps")
+}
+
+enum ApprovalRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ApprovalStepStatus {
+  WAITING
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+/// One document waiting for (or done with) approval. Steps are copied from the rule on opening.
+model ApprovalRequest {
+  id                  String                @id @default(uuid(7)) @db.Uuid
+  organizationId      String                @map("organization_id") @db.Uuid
+  entityType          ApprovalEntityType    @map("entity_type")
+  entityId            String                @map("entity_id") @db.Uuid
+  entityLabel         String                @map("entity_label") @db.VarChar(150)
+  amount              Decimal               @db.Decimal(18, 2)
+  projectId           String?               @map("project_id") @db.Uuid
+  ruleId              String?               @map("rule_id") @db.Uuid
+  /// Name of the rule when the request opened (NULL = the default approver).
+  ruleName            String?               @map("rule_name") @db.VarChar(100)
+  status              ApprovalRequestStatus
+  currentStep         Int?                  @map("current_step")
+  requestedByMemberId String                @map("requested_by_member_id") @db.Uuid
+  decidedAt           DateTime?             @map("decided_at") @db.Timestamptz(3)
+  version             Int                   @default(1)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project     Project?              @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  rule        ApprovalRule?         @relation(fields: [organizationId, ruleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy OrganizationMember    @relation("ApprovalRequester", fields: [organizationId, requestedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  steps       ApprovalRequestStep[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@index([organizationId, entityType, entityId])
+  @@map("approval_requests")
+}
+
+/// One step of a request: a role (from a rule) or a permission (the default), and who acted.
+model ApprovalRequestStep {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  organizationId  String             @map("organization_id") @db.Uuid
+  requestId       String             @map("request_id") @db.Uuid
+  stepNo          Int                @map("step_no")
+  roleId          String?            @map("role_id") @db.Uuid
+  permissionKey   String?            @map("permission_key") @db.VarChar(100)
+  approverLabel   String             @map("approver_label") @db.VarChar(150)
+  status          ApprovalStepStatus
+  actedByMemberId String?            @map("acted_by_member_id") @db.Uuid
+  actedAt         DateTime?          @map("acted_at") @db.Timestamptz(3)
+  comment         String?            @db.VarChar(500)
+
+  request ApprovalRequest     @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  role    Role?               @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  actedBy OrganizationMember? @relation("ApprovalStepActor", fields: [organizationId, actedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, requestId, stepNo])
+  @@unique([organizationId, id])
+  @@map("approval_request_steps")
 }

@@ -53,6 +53,8 @@ const cementBalance: StockBalanceDto = {
   averageCost: '420.0000',
 };
 
+const APPROVAL_ID = '01900000-0000-7000-8000-0000000000a1';
+
 const adjustment: StockDocumentDetailDto = {
   id: DOC_ID,
   documentNumber: 'ADJ-00001',
@@ -73,6 +75,32 @@ const adjustment: StockDocumentDetailDto = {
   rejectionReason: null,
   postedAt: null,
   version: 1,
+  approval: {
+    id: APPROVAL_ID,
+    entityType: 'STOCK_ADJUSTMENT',
+    entityId: DOC_ID,
+    entityLabel: 'ADJ-00001',
+    amount: '42000.00',
+    project: null,
+    status: 'PENDING',
+    ruleName: null,
+    currentStep: 1,
+    steps: [
+      {
+        stepNo: 1,
+        approverLabel: 'Anyone who may approve stock adjustments',
+        status: 'PENDING',
+        actedBy: null,
+        actedAt: null,
+        comment: null,
+      },
+    ],
+    requestedBy: { id: 'm2', name: 'Isha Inventory' },
+    createdAt: '2026-12-28T05:00:00.000Z',
+    decidedAt: null,
+    canAct: false,
+    version: 3,
+  },
   lines: [
     {
       id: '01900000-0000-7000-8000-0000000000l1',
@@ -106,18 +134,24 @@ const READER = member('m4', ['inventory.view']);
 
 describe('inventory', () => {
   const fetchMock: FetchMock = vi.fn();
+  /** What the API says about the viewer (it decides who may act). */
+  let viewerCanAct = false;
 
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock);
     document.cookie = 'bld_csrf=t; path=/';
     fetchMock.mockReset();
+    viewerCanAct = false;
     fetchMock.mockImplementation((url, init) => {
       const path = new URL(url, 'http://buildora.test').pathname;
       const method = init?.method ?? 'GET';
       if (path.endsWith('/decision') && method === 'POST') {
-        return json({ data: { ...adjustment, status: 'POSTED', version: 2 } });
+        return json({ data: { ...adjustment.approval, status: 'APPROVED', version: 4 } });
       }
-      if (path.endsWith(`/stock/documents/${DOC_ID}`)) return json({ data: adjustment });
+      if (path.endsWith(`/stock/documents/${DOC_ID}`)) {
+        const approval = adjustment.approval && { ...adjustment.approval, canAct: viewerCanAct };
+        return json({ data: { ...adjustment, approval } });
+      }
       if (path.endsWith('/stock/warehouses')) return json({ data: [main] });
       if (path.endsWith('/stock/balances')) return json({ data: [cementBalance] });
       return apiError(404, 'NOT_FOUND');
@@ -162,9 +196,7 @@ describe('inventory', () => {
   it('never offers the requester an approval of their own adjustment', async () => {
     renderWithProviders(<StockDocumentDetail documentId={DOC_ID} />, { workspace: REQUESTER });
     expect(
-      await screen.findByText(
-        'You requested this adjustment, so someone else must approve or reject it.',
-      ),
+      await screen.findByText('You requested this, so someone else must approve or reject it.'),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Approve/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Withdraw/ })).toBeInTheDocument();
@@ -172,6 +204,7 @@ describe('inventory', () => {
 
   it('lets another approver approve after confirming, with the loaded version', async () => {
     const user = userEvent.setup();
+    viewerCanAct = true;
     renderWithProviders(<StockDocumentDetail documentId={DOC_ID} />, { workspace: APPROVER });
     await user.click(await screen.findByRole('button', { name: /Approve/ }));
     const confirm = await screen.findByRole('alertdialog', { name: 'Approve ADJ-00001?' });
@@ -180,8 +213,8 @@ describe('inventory', () => {
     await waitFor(() => {
       expect(postCalls()).toEqual([
         expect.objectContaining({
-          path: `/stock/documents/${DOC_ID}/decision`,
-          body: { decision: 'APPROVE', version: 1 },
+          path: `/approvals/${APPROVAL_ID}/decision`,
+          body: { decision: 'APPROVE', version: 3 },
         }),
       ]);
     });
@@ -190,7 +223,10 @@ describe('inventory', () => {
 
   it('a reader sees the adjustment but cannot decide it', async () => {
     renderWithProviders(<StockDocumentDetail documentId={DOC_ID} />, { workspace: READER });
-    expect(await screen.findByText(/Approve stock adjustments/)).toBeInTheDocument();
+    expect(
+      await screen.findByText('Waiting for: Anyone who may approve stock adjustments.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Approval steps' })).toBeInTheDocument();
     expect(screen.getByText('100 bags')).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: /Approve|Reject|Withdraw/ }),

@@ -70,11 +70,25 @@ describe.skipIf(!hasTestDatabase)('materials inventory (API)', () => {
     return row ? { quantity: row.quantity, value: row.value, avg: row.averageCost } : null;
   }
 
-  const approve = (doc: StockDocumentDetailDto, userId = users.owner) =>
-    as(userId).send('post', `/documents/${doc.id}/decision`, {
-      decision: 'APPROVE',
-      version: doc.version,
-    });
+  const getDoc = async (id: string) =>
+    ok<StockDocumentDetailDto>(await as(users.owner).get(`/documents/${id}`), 200);
+
+  /** Decides an adjustment through the approvals engine (Phase 7.3). */
+  async function decide(
+    doc: StockDocumentDetailDto,
+    userId = users.owner,
+    body: { decision: 'APPROVE' | 'REJECT'; comment?: string } = { decision: 'APPROVE' },
+  ) {
+    const approval = (await getDoc(doc.id)).approval;
+    expect(approval).not.toBeNull();
+    return withCsrf(
+      request(app).post(`/api/v1/organization/approvals/${approval?.id ?? ''}/decision`),
+    )
+      .set(TEST_USER_HEADER, userId)
+      .set('X-Organization-Id', orgId)
+      .send({ ...body, version: approval?.version });
+  }
+  const approve = (doc: StockDocumentDetailDto, userId = users.owner) => decide(doc, userId);
 
   let projectA = '';
   let projectB = '';
@@ -195,8 +209,11 @@ describe.skipIf(!hasTestDatabase)('materials inventory (API)', () => {
       }),
     ).rejects.toThrow(/stock_documents_four_eyes/);
 
-    const posted = ok<StockDocumentDetailDto>(await approve(adj), 200);
+    expect(adj.approval).toMatchObject({ status: 'PENDING', ruleName: null, canAct: false });
+    ok(await approve(adj), 200);
+    const posted = await getDoc(adj.id);
     expect(posted.status).toBe('POSTED');
+    expect(posted.approval?.status).toBe('APPROVED');
     expect(posted.totalValue).toBe('187000.00');
     expect(posted.lines.map((l) => l.value)).toEqual(['42000.00', '145000.00']);
     expect(await balance(main.id, cement.id)).toEqual({
@@ -453,20 +470,12 @@ describe.skipIf(!hasTestDatabase)('materials inventory (API)', () => {
     expect((await approve(withdrawn)).status).toBe(422);
 
     const b = ok<StockDocumentDetailDto>(await out('OTHER'));
-    const noReason = await as(users.owner).send('post', `/documents/${b.id}/decision`, {
-      decision: 'REJECT',
-      version: b.version,
-    });
+    const noReason = await decide(b, users.owner, { decision: 'REJECT' });
     expect(noReason.status).toBe(422);
-    const rejected = ok<StockDocumentDetailDto>(
-      await as(users.owner).send('post', `/documents/${b.id}/decision`, {
-        decision: 'REJECT',
-        reason: 'Recount first',
-        version: b.version,
-      }),
-      200,
-    );
+    ok(await decide(b, users.owner, { decision: 'REJECT', comment: 'Recount first' }), 200);
+    const rejected = await getDoc(b.id);
     expect(rejected.status).toBe('REJECTED');
+    expect(rejected.rejectionReason).toBe('Recount first');
     expect(await balance(main.id, cement.id)).toMatchObject({ quantity: '70.000' });
   });
 

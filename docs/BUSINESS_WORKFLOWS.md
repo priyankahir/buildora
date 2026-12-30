@@ -247,9 +247,9 @@ Built in Phase 7.2 (`modules/stock`, screens under **Inventory & materials**):
   - **Return from site** (RET): project → the store it came from, at most what was issued there,
     valued at what the project was charged (so its net consumption stays right).
   - **Transfer** (TRF): store → store, out and in together at the same value.
-  - **Adjustment** (ADJ): opening stock, a count difference, damage. Waits until someone other
-    than the requester approves it; IN lines carry a rate, OUT lines are valued at the average cost
-    on approval. The requester may withdraw it; a rejection needs a reason.
+  - **Adjustment** (ADJ): opening stock, a count difference, damage. Goes through the approvals
+    engine (§7, since 7.3); IN lines carry a rate, OUT lines are valued at the average cost on
+    approval. The requester may withdraw it; a rejection needs a reason.
   - **Goods receipt** (GRN): from purchase orders in 7.4.
 - Every posting locks the (warehouse, item) balance rows in a fixed order, writes append-only
   `stock_transactions` and updates `stock_balances` in the same transaction. Stock never goes
@@ -279,13 +279,38 @@ flowchart LR
 
 ## 7. Approvals engine (shared)
 
-- `approval_rules`: per org, `entity_type` (booking discount, expense, PO, stock adjustment,
-  payment reversal, refund), conditions (amount ≥ X, project, category), and ordered approver
-  steps (role or specific member). Optional "approver ≠ requester".
-- `approval_requests` with `PENDING → APPROVED | REJECTED | CANCELLED`; the entity waits in its own
-  PENDING state until then.
-- Each step's action is recorded in `approval_actions` (who, when, comment).
-- Approver lists are re-validated at action time (membership still active, permission still held).
+Built in Phase 7.3 (`modules/approvals`, screens **Approvals** and **Settings → Approval rules**).
+Used by stock adjustments now, purchase requests and orders (7.4) and vendor bills (7.5). Booking
+approvals, vendor bank accounts and payment reversals keep their own four-eyes checks.
+
+```mermaid
+flowchart LR
+  D[Document sent for approval] --> M{Matching rule?}
+  M -- yes --> S[Steps copied from the rule: role 1 → role 2 …]
+  M -- no --> DF[One step: anyone with the approve permission]
+  S --> P[Current step PENDING, later steps WAITING]
+  DF --> P
+  P -- approve, not last --> P
+  P -- approve last step --> A[APPROVED → document completes]
+  P -- reject with reason --> R[REJECTED → document rejected]
+  P -- requester withdraws --> C[CANCELLED]
+```
+
+- **Rules** (Settings → Approval rules, `org.settings.manage`): per document type, from an amount
+  (0 = any), for one project or all projects, with 1–5 ordered steps, each a role. A project rule
+  beats an all-projects rule; then the highest amount not above the document's value applies.
+  Without a rule, one person with the type's approve permission decides (works out of the box).
+- **Who may decide a step**: a member holding the step's role, organization-wide or for the
+  document's project, who also has `approval.act`. Never the requester; one person decides at most
+  one step of a request (service check and database triggers).
+- Steps are copied into the request when it opens, so editing or archiving a rule changes only
+  later documents. Decided requests and steps never change (triggers).
+- A rejection needs a reason and ends the request; the document becomes REJECTED with that reason.
+- **Inbox**: *Waiting for me* (what I may decide now), *Requested by me*, and *All* for settings
+  managers. Opening a row goes to the document, where the steps and the Approve/Reject buttons are.
+- Lock order: the approval request first, then the document (decision and withdrawal alike).
+- Later: specific members as approvers, conditions beyond amount and project, reminders and
+  notifications, delegation while away.
 
 ## 8. Organization onboarding
 

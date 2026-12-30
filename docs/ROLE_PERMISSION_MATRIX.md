@@ -74,6 +74,12 @@ Notes:
 - Read Only never gets export, KYC unmasked, or audit log access.
 - Segregation of duties default: the user who records a payment reversal or posts a manual journal
   cannot approve it (org setting, on by default for Finance Mgr/Accountant).
+- Approvals (Phase 7.3): `approval.act` (already in the staff templates; not in Sales Executive,
+  Accountant, Employee or Read Only) is needed to decide any step. Which steps a member may decide follows the
+  approval rules: a step names a role, held organization-wide or for the document's project. Without
+  a rule the type's approve permission decides (`inventory.adjust.approve`, `procurement.*.approve`).
+  Approval rules are kept with `org.settings.manage` (Owner, Admin) and read with `org.settings.view`.
+  No new permissions and no role changes in this slice.
 - Stock (Phase 7.2): all `inventory.*` permissions are organization-wide. Inventory Manager has all
   of them (including `inventory.adjust.approve`, but never for their own request: a second person is
   needed); Construction Manager may issue and return; Project Manager, Finance Manager, Accountant

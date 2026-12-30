@@ -8,7 +8,6 @@ import {
   stockAdjustmentSchema,
   stockBalanceQuerySchema,
   stockCancelSchema,
-  stockDecisionSchema,
   stockDocumentListQuerySchema,
   stockIssueSchema,
   stockLedgerQuerySchema,
@@ -30,8 +29,8 @@ const warehouseListQuery = yup.object({ includeArchived: yup.boolean().default(f
 
 /**
  * /organization/stock: materials inventory (Phase 7.2). Every permission is
- * organization-wide; `inventory.view` reads everything. Approving an adjustment also
- * needs to be someone other than its requester (checked in the service and the database).
+ * organization-wide; `inventory.view` reads everything. Adjustments are approved through
+ * the approvals engine (`POST /organization/approvals/{id}/decision`).
  */
 export function stockRoutes(service: StockService): Router {
   const t = getTenant;
@@ -139,15 +138,6 @@ export function stockRoutes(service: StockService): Router {
         ),
       });
     }) satisfies RequestHandler,
-    decide: (async (req, res) => {
-      res.json({
-        data: await service.decideAdjustment(
-          t(req),
-          documentId(req),
-          validated(req, 'body', stockDecisionSchema),
-        ),
-      });
-    }) satisfies RequestHandler,
     withdraw: (async (req, res) => {
       res.json({
         data: await service.withdrawAdjustment(
@@ -232,12 +222,6 @@ export function stockRoutes(service: StockService): Router {
     requirePermission('inventory.stock.adjust'),
     validate({ body: stockAdjustmentSchema }),
     h.adjust,
-  );
-  r.post(
-    '/documents/:documentId/decision',
-    requirePermission('inventory.adjust.approve'),
-    validate({ params: documentParams, body: stockDecisionSchema }),
-    h.decide,
   );
   r.post(
     '/documents/:documentId/withdraw',

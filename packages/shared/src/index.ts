@@ -14,5 +14,6 @@ export * from './projects.js';
 export * from './roles.js';
 export * from './security.js';
 export * from './stock.js';
+export * from './approvals.js';
 export * from './validation.js';
 export * from './vendors.js';

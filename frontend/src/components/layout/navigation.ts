@@ -119,10 +119,16 @@ export const NAV_SECTIONS: NavSection[] = [
         anyOf: ['report.view'],
       },
       {
-        label: 'Tasks & Approvals',
-        path: '/tasks',
+        label: 'Approvals',
+        path: '/approvals',
         icon: ClipboardCheck,
-        anyOf: ['task.view_own', 'task.view_all', 'approval.act'],
+        anyOf: ['approval.act', 'org.settings.manage'],
+      },
+      {
+        label: 'Tasks',
+        path: '/tasks',
+        icon: ClipboardList,
+        anyOf: ['task.view_own', 'task.view_all'],
       },
       { label: 'Notifications', path: '/notifications', icon: Bell },
       {

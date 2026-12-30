@@ -261,6 +261,21 @@ export function createRolesService(prisma: PrismaClient) {
           actor,
           role.permissions.map((p) => p.permissionKey).filter(isPermissionKey),
         );
+        // Approval rules and approval history name roles (FK RESTRICT): say so, not a 500.
+        const ruleSteps = await tx.approvalRuleStep.count({
+          where: { organizationId: actor.organizationId, roleId: role.id },
+        });
+        const requestSteps = await tx.approvalRequestStep.count({
+          where: { organizationId: actor.organizationId, roleId: role.id },
+        });
+        if (ruleSteps > 0 || requestSteps > 0) {
+          throw new AppError(
+            ErrorCode.CONFLICT,
+            ruleSteps > 0
+              ? 'This role is a step in an approval rule (active or archived), so it cannot be deleted.'
+              : 'This role appears in the approval history, so it cannot be deleted.',
+          );
+        }
         // role_permissions rows go with the role (ON DELETE CASCADE).
         await tx.role.delete({ where: { id: role.id }, select: { id: true } });
         await writeAudit(tx, actor, {

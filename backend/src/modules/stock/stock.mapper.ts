@@ -97,7 +97,7 @@ export function toDocumentDetailDto(
   row: DocumentRow,
   lines: LineRow[],
   txns: { lineId: string; warehouseId: string; unitCost: Dec; value: Dec }[],
-): StockDocumentDetailDto {
+): Omit<StockDocumentDetailDto, 'approval'> {
   const posted = new Map(
     txns.filter((t) => t.warehouseId === row.warehouseId).map((t) => [t.lineId, t]),
   );

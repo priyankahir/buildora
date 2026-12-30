@@ -1,4 +1,5 @@
 import * as yup from 'yup';
+import type { ApprovalRequestDto } from './approvals.js';
 import type { MemberRefDto } from './customers.js';
 import { isoDate, optionalText } from './projects.js';
 import { quantityString, unitCostString, uuidString } from './validation.js';
@@ -298,24 +299,6 @@ export const stockAdjustmentSchema = yup.object({
 });
 export type StockAdjustmentInput = yup.InferType<typeof stockAdjustmentSchema>;
 
-export const stockDecisionSchema = yup.object({
-  decision: yup
-    .string()
-    .oneOf(['APPROVE', 'REJECT'] as const)
-    .required(),
-  reason: yup
-    .string()
-    .trim()
-    .max(300)
-    .when('decision', {
-      is: 'REJECT',
-      then: (s) => s.required('Give a reason for rejecting'),
-      otherwise: (s) => s.optional(),
-    }),
-  version,
-});
-export type StockDecisionInput = yup.InferType<typeof stockDecisionSchema>;
-
 export const stockCancelSchema = yup.object({ version });
 export type StockCancelInput = yup.InferType<typeof stockCancelSchema>;
 
@@ -433,6 +416,8 @@ export interface StockDocumentDto {
 
 export interface StockDocumentDetailDto extends StockDocumentDto {
   lines: StockDocumentLineDto[];
+  /** Adjustments: the latest approval request (approvals engine), else null. */
+  approval: ApprovalRequestDto | null;
 }
 
 export interface StockLedgerEntryDto {

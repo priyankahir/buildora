@@ -50,6 +50,13 @@ Implementation map:
   in another organization the owner belongs to. Proof:
   `backend/src/modules/impersonation/__tests__/impersonation.integration.test.ts` (other-org
   member → 404; the session does not apply in a second organization).
+- Phase 7.3: `approval_rules`, `approval_rule_steps`, `approval_requests` and
+  `approval_request_steps` use the standard policy and composite FKs (rule steps and request steps →
+  `roles`, project → `projects`, requester, creator and actor → `organization_members`, all as
+  `(organization_id, id)`), so a rule can never name another organization's role or project and a
+  member of another organization can never decide a step. Rules are organization settings. Proof:
+  `backend/src/modules/approvals/__tests__/approvals.integration.test.ts` (the other organization
+  lists nothing, and gets 404 on requests, decisions and rules; a foreign role id → 422).
 - Phase 7.2: `inventory_items`, `warehouses`, `stock_documents`, `stock_document_lines`,
   `stock_transactions` and `stock_balances` use the standard policy and composite FKs (every
   warehouse, item, project, document, line and member reference is `(organization_id, id)`, so a

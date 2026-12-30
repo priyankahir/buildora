@@ -12,6 +12,7 @@ const TABS: { label: string; path: string; permission: PermissionKey }[] = [
   { label: 'Roles & permissions', path: '/settings/roles', permission: 'org.role.view' },
   { label: 'Audit log', path: '/settings/audit-log', permission: 'org.audit.view' },
   { label: 'Security', path: '/settings/security', permission: 'org.settings.view' },
+  { label: 'Approval rules', path: '/settings/approval-rules', permission: 'org.settings.view' },
   {
     label: 'Letterhead & bank details',
     path: '/settings/profile',

@@ -118,12 +118,21 @@ Other rules:
   returns the full PAN and writes a `customer.kyc_revealed` audit record. Audit records of KYC changes
   carry only "changed: yes/no" flags and the status, never the numbers. Verifying or rejecting KYC needs
   `customer.edit` + `customer.kyc.view`.
+  **Approvals engine (Phase 7.3):** who approves what is data (rules), so its records are
+  guarded like money. The requester never decides their own request and one person decides at most
+  one step (service check and database trigger); a decided request or step can never change, and
+  what a request is about (document, amount, project, rule, requester) is frozen while it waits
+  (triggers). Steps are copied into the request when it opens, so changing a rule cannot alter a
+  request already waiting. Deciding needs `approval.act` plus the step's role (or, on a default
+  step, the approve permission) for the document's project; a request is visible only to the
+  requester, people who acted, possible approvers and settings managers. Rules are kept by
+  `org.settings.manage` and every change is audited.
   **Stock (Phase 7.2):** stock is money on a shelf, so its records are tamper-evident. Ledger rows
   (`stock_transactions`) and document lines can never be changed or deleted (trigger, and the app
   role has no UPDATE/DELETE on them); a posted, rejected or withdrawn document cannot change
   (trigger). Adjustments, the usual route for hiding theft or loss, change stock only after someone
   **other than the requester** approves them (`inventory.adjust.approve`, sensitive; service check
-  and database CHECK). Balances are CHECKed never to go negative.
+  and database CHECK; since 7.3 through the approvals engine, whose rules can require more steps). Balances are CHECKed never to go negative.
   **Vendor bank accounts (Phase 7.1):** where supplier payments will go, so a changed account is a
   classic fraud route. A new or changed account is stored as a `PENDING` row and becomes the
   account payments use only when someone **other than the person who entered it** approves it

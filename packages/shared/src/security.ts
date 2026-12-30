@@ -134,6 +134,14 @@ export const AUDIT_ACTIONS = [
   'stock.adjustment_approved',
   'stock.adjustment_rejected',
   'stock.adjustment_withdrawn',
+  'approval_rule.created',
+  'approval_rule.updated',
+  'approval_rule.archived',
+  'approval.requested',
+  'approval.step_approved',
+  'approval.approved',
+  'approval.rejected',
+  'approval.cancelled',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -161,6 +169,8 @@ export const AUDIT_ENTITY_TYPES = [
   'inventory_item',
   'warehouse',
   'stock_document',
+  'approval_rule',
+  'approval_request',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -266,6 +276,14 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'stock.adjustment_approved': 'Stock adjustment approved',
   'stock.adjustment_rejected': 'Stock adjustment rejected',
   'stock.adjustment_withdrawn': 'Stock adjustment withdrawn',
+  'approval_rule.created': 'Approval rule created',
+  'approval_rule.updated': 'Approval rule updated',
+  'approval_rule.archived': 'Approval rule archived',
+  'approval.requested': 'Approval requested',
+  'approval.step_approved': 'Approval step approved',
+  'approval.approved': 'Approved',
+  'approval.rejected': 'Rejected',
+  'approval.cancelled': 'Approval request withdrawn',
 };
 
 export type AuditValue = string | number | boolean | null | string[];

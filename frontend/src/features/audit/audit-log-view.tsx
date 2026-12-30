@@ -52,6 +52,8 @@ const ENTITY_LABELS: Record<AuditEntityType, string> = {
   inventory_item: 'Inventory item',
   warehouse: 'Warehouse',
   stock_document: 'Stock movement',
+  approval_rule: 'Approval rule',
+  approval_request: 'Approval request',
 };
 
 const FIELD_LABELS: Record<string, string> = {
