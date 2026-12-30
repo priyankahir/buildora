@@ -5,10 +5,12 @@ import {
   floorLabel,
   LABELS,
   SOLD_BOOKING_STATUSES,
+  STOCK_UNIT_SHORT,
   type BookingStatus,
   type ReceiptCopyType,
   type ReceiptEmailInput,
   type ReceiptPrintChannel,
+  type StockUnit,
 } from '@buildora/shared';
 import type { Prisma, PrismaClient } from '../../database/prisma.js';
 import { withTenant, type TenantTx } from '../../database/tenant.js';
@@ -25,6 +27,7 @@ import { renderPdf } from './pdf/pdf-engine.js';
 import {
   allotmentLetterDocument,
   bookingFormDocument,
+  purchaseOrderDocument,
   demandLetterDocument,
   receiptDocument,
   type BookingDocData,
@@ -657,6 +660,105 @@ export function createPdfDocumentsService({ prisma, storage, email }: PdfDocumen
       return {
         fileName: pdfName(`allotment-letter-${data.bookingNumber}`),
         body: await renderWithLetterhead(allotmentLetterDocument, data),
+      };
+    },
+
+    /**
+     * GET /procurement/orders/{id}/purchase-order.pdf — approved orders only
+     * (`procurement.po.view`, organization-wide, checked on the route).
+     */
+    async purchaseOrder(ctx: TenantContext, orderId: string): Promise<PdfFile> {
+      const letterhead = await loadLetterhead(ctx);
+      const data = await withTenant(prisma, ctx, async (tx) => {
+        const o = await tx.purchaseOrder.findFirst({
+          where: { organizationId: ctx.organizationId, id: orderId },
+          select: {
+            poNumber: true,
+            status: true,
+            orderDate: true,
+            expectedDate: true,
+            paymentTerms: true,
+            notes: true,
+            taxableValue: true,
+            gstAmount: true,
+            total: true,
+            request: { select: { requestNumber: true } },
+            quotation: { select: { quotationNumber: true, vendorReference: true } },
+            warehouse: { select: { name: true, code: true, address: true } },
+            project: { select: { name: true } },
+            vendor: {
+              select: {
+                name: true,
+                legalName: true,
+                gstin: true,
+                addressLine: true,
+                city: true,
+                state: true,
+                pincode: true,
+                contactName: true,
+                phone: true,
+                email: true,
+              },
+            },
+            lines: {
+              orderBy: { lineNo: 'asc' },
+              select: {
+                quantity: true,
+                rate: true,
+                gstRate: true,
+                taxableValue: true,
+                gstAmount: true,
+                item: { select: { itemCode: true, name: true, unit: true } },
+              },
+            },
+          },
+        });
+        if (!o) throw new NotFoundError('Purchase order not found.');
+        if (!['APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED'].includes(o.status)) {
+          throw invalidState('A purchase order can be printed once it is approved.');
+        }
+        const v = o.vendor;
+        return {
+          letterhead,
+          poNumber: o.poNumber,
+          orderDate: isoDay(o.orderDate),
+          expectedDate: day(o.expectedDate),
+          requestNumber: o.request.requestNumber,
+          quotationReference: o.quotation
+            ? (o.quotation.vendorReference ?? o.quotation.quotationNumber)
+            : null,
+          vendor: {
+            name: v.name,
+            legalName: v.legalName,
+            gstin: v.gstin,
+            address: joinParts([v.addressLine, v.city, v.state, v.pincode]) || null,
+            contact: joinParts([v.contactName, v.phone, v.email], ' · ') || null,
+          },
+          deliverTo: {
+            name: `${o.warehouse.name} (${o.warehouse.code})`,
+            address: o.warehouse.address,
+            project: o.project?.name ?? null,
+          },
+          lines: o.lines.map((l) => ({
+            description: `${l.item.name} (${l.item.itemCode})`,
+            quantity: `${l.quantity.toString()} ${STOCK_UNIT_SHORT[l.item.unit as StockUnit]}`,
+            rate: l.rate.toFixed(2),
+            gstRate: l.gstRate.toFixed(0),
+            taxableValue: money(l.taxableValue),
+            gstAmount: money(l.gstAmount),
+            total: money(l.taxableValue.add(l.gstAmount)),
+          })),
+          taxableValue: money(o.taxableValue),
+          gstAmount: money(o.gstAmount),
+          total: money(o.total),
+          paymentTerms: o.paymentTerms,
+          notes: o.notes,
+          generatedAt: new Date(),
+        };
+      });
+      return {
+        fileName: pdfName(`purchase-order-${data.poNumber}`),
+        body: await renderWithLetterhead(purchaseOrderDocument, data),
       };
     },
 

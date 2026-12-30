@@ -118,6 +118,16 @@ Other rules:
   returns the full PAN and writes a `customer.kyc_revealed` audit record. Audit records of KYC changes
   carry only "changed: yes/no" flags and the status, never the numbers. Verifying or rejecting KYC needs
   `customer.edit` + `customer.kyc.view`.
+  **Purchasing (Phase 7.4):** purchase requests and orders go through the approvals engine, so
+  nobody approves their own request or order (service check and database trigger); the order's
+  value for the rules is its total with GST. An order can only buy what an approved request asked
+  for (quantity ≤ still to order, checked under a row lock on the request, so two orders cannot take
+  the same quantity), only from an active *supplier*, and from a quotation only that supplier's
+  quoted items. What an order or request is about (supplier, store, project, amounts, number) is
+  frozen by triggers; statuses move only along allowed paths; lines are append-only (no UPDATE or
+  DELETE for the app role). Goods receipts post stock at the order rate in the same transaction
+  (the stock rules below apply) and are posted documents, so they never change; the receipt's
+  order and delivery note are frozen too.
   **Approvals engine (Phase 7.3):** who approves what is data (rules), so its records are
   guarded like money. The requester never decides their own request and one person decides at most
   one step (service check and database trigger); a decided request or step can never change, and

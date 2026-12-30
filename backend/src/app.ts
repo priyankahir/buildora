@@ -35,6 +35,15 @@ import { approvalRulesRoutes, approvalsRoutes } from './modules/approvals/approv
 import { createApprovalsService } from './modules/approvals/approvals.service.js';
 import { stockRoutes } from './modules/stock/stock.routes.js';
 import { stockAdjustmentApprovalHandler } from './modules/stock/stock-documents.service.js';
+import { procurementRoutes } from './modules/procurement/procurement.routes.js';
+import {
+  createPurchaseOrdersService,
+  purchaseOrderApprovalHandler,
+} from './modules/procurement/purchase-orders.service.js';
+import {
+  createPurchaseRequestsService,
+  purchaseRequestApprovalHandler,
+} from './modules/procurement/purchase-requests.service.js';
 import { createStockService } from './modules/stock/stock.service.js';
 import { vendorsRoutes } from './modules/vendors/vendors.routes.js';
 import { createVendorsService } from './modules/vendors/vendors.service.js';
@@ -198,11 +207,20 @@ export function createApp(deps: AppDependencies): Express {
   registry.mount(tenant, '/stock', stockRoutes(createStockService(prisma)));
   registry.mount(
     tenant,
+    '/procurement',
+    procurementRoutes(createPurchaseRequestsService(prisma), createPurchaseOrdersService(prisma)),
+  );
+  registry.mount(
+    tenant,
     '/approvals',
     approvalsRoutes(
       createApprovalsService({
         prisma,
-        handlers: { STOCK_ADJUSTMENT: stockAdjustmentApprovalHandler },
+        handlers: {
+          STOCK_ADJUSTMENT: stockAdjustmentApprovalHandler,
+          PURCHASE_REQUEST: purchaseRequestApprovalHandler,
+          PURCHASE_ORDER: purchaseOrderApprovalHandler,
+        },
       }),
     ),
   );

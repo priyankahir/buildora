@@ -73,6 +73,8 @@ const adjustment: StockDocumentDetailDto = {
   decidedBy: null,
   decidedAt: null,
   rejectionReason: null,
+  purchaseOrder: null,
+  deliveryNote: null,
   postedAt: null,
   version: 1,
   approval: {
@@ -115,6 +117,7 @@ const adjustment: StockDocumentDetailDto = {
       direction: 'IN',
       unitCost: '420.0000',
       value: null,
+      rejectedQuantity: null,
     },
   ],
 };

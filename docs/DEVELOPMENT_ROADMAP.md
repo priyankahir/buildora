@@ -1,6 +1,6 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–6 complete (MVP release candidate). Phase 7 in progress: slices 7.1–7.3 done.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–6 complete (MVP release candidate). Phase 7 in progress: slices 7.1–7.4 done.**
 
 Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
 (done)**, **6.3 bookings (done)**, **6.4 finance (done)**, **6.5 PDF documents (+ payment proof
@@ -8,9 +8,28 @@ attachments) (done)**, **6.6 dashboard & sample data (done)**, **6.7 end-to-end 
 candidate (done)**.
 
 Phase 7 (operations) is delivered in slices, purchasing first: **7.1 vendors & contractors
-(done)**, **7.2 inventory (items, warehouses, stock ledger) (done)**, **7.3 approvals engine (done)**, 7.4 purchasing
-(request → quotation → purchase order → goods receipt), 7.5 vendor bills, vendor payments &
+(done)**, **7.2 inventory (items, warehouses, stock ledger) (done)**, **7.3 approvals engine (done)**, **7.4 purchasing
+(request → quotation → purchase order → goods receipt) (done)**, 7.5 vendor bills, vendor payments &
 expenses, 7.6 construction (milestones, work orders, daily site reports, inspections).
+
+Phase 7.4 results: purchasing (`modules/procurement`, **Procurement** screens). Stores and sites
+raise purchase requests (`PR-00001`) for a store, approved through the approvals engine in the
+request's project. Purchasing records suppliers' quotations (`QT-00001`, a rate and GST slab per
+item) and compares them side by side with the lowest rate marked, then raises a purchase order
+(`PO-00001`) from the chosen quotation or directly, never for more than the request still needs.
+GST per line (0/5/12/18/28 %), with taxable value, GST and total; approval rules use the total.
+Approved orders print as a PDF, are marked as sent, and can be cancelled (nothing received) or
+closed (partly received; the rest can be ordered again). Goods receipts (`GRN-00001`) put the
+accepted quantity into the order's store at the order rate (a RECEIPT stock movement) and record
+rejected goods separately; the movement page links back to the order. Nobody approves their own
+request or order. No accounting entries yet (7.5). Two additive migrations
+(`20261231180000_purchasing`: six tables, three enums, CHECKs, status/immutability triggers,
+privileges, and receipt links on stock documents; `20261231180100_receipt_rejected_lines`: lets a
+receipt line record only rejected goods). Template change: Inventory Manager may view orders and
+receive goods (new organizations; existing ones can add it in Roles & Permissions). Not yet: sample
+data for purchasing, quotation validity reminders, tolerance over the ordered quantity, returns to
+suppliers, ledger postings. 893 automated tests (backend 570, frontend 235, shared 81, end-to-end 7;
+the end-to-end suite was not rerun: purchasing is not on the MVP path).
 
 Phase 7.3 results: one approvals engine (`modules/approvals`, **Approvals** inbox and **Settings →
 Approval rules**). Admins set rules per document type: from an amount, for one project or all

@@ -180,6 +180,9 @@ model OrganizationMember {
   approvalRulesCreated  ApprovalRule[]           @relation("ApprovalRuleCreator")
   approvalsRequested    ApprovalRequest[]        @relation("ApprovalRequester")
   approvalStepsActed    ApprovalRequestStep[]    @relation("ApprovalStepActor")
+  purchaseRequests      PurchaseRequest[]        @relation("PurchaseRequester")
+  quotationsRecorded    VendorQuotation[]        @relation("QuotationCreator")
+  purchaseOrdersCreated PurchaseOrder[]          @relation("PurchaseOrderCreator")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -314,6 +317,8 @@ model Project {
   stockTransactions StockTransaction[]
   approvalRules     ApprovalRule[]
   approvalRequests  ApprovalRequest[]
+  purchaseRequests  PurchaseRequest[]
+  purchaseOrders    PurchaseOrder[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -1809,8 +1814,10 @@ model Vendor {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  createdBy    OrganizationMember  @relation("VendorCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  bankAccounts VendorBankAccount[]
+  createdBy      OrganizationMember  @relation("VendorCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  bankAccounts   VendorBankAccount[]
+  quotations     VendorQuotation[]
+  purchaseOrders PurchaseOrder[]
 
   @@unique([organizationId, vendorCode])
   @@unique([organizationId, id])
@@ -1881,10 +1888,13 @@ model InventoryItem {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  createdBy    OrganizationMember  @relation("InventoryItemCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  balances     StockBalance[]
-  lines        StockDocumentLine[]
-  transactions StockTransaction[]
+  createdBy            OrganizationMember    @relation("InventoryItemCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  balances             StockBalance[]
+  lines                StockDocumentLine[]
+  transactions         StockTransaction[]
+  purchaseRequestLines PurchaseRequestLine[]
+  quotationLines       VendorQuotationLine[]
+  purchaseOrderLines   PurchaseOrderLine[]
 
   @@unique([organizationId, itemCode])
   @@unique([organizationId, id])
@@ -1906,12 +1916,14 @@ model Warehouse {
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  project       Project?           @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  createdBy     OrganizationMember @relation("WarehouseCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  balances      StockBalance[]
-  documentsFrom StockDocument[]    @relation("StockDocWarehouse")
-  documentsTo   StockDocument[]    @relation("StockDocToWarehouse")
-  transactions  StockTransaction[]
+  project          Project?           @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy        OrganizationMember @relation("WarehouseCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  balances         StockBalance[]
+  documentsFrom    StockDocument[]    @relation("StockDocWarehouse")
+  documentsTo      StockDocument[]    @relation("StockDocToWarehouse")
+  purchaseRequests PurchaseRequest[]
+  purchaseOrders   PurchaseOrder[]
+  transactions     StockTransaction[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -1958,41 +1970,50 @@ model StockDocument {
   decidedAt           DateTime?           @map("decided_at") @db.Timestamptz(3)
   rejectionReason     String?             @map("rejection_reason") @db.VarChar(300)
   postedAt            DateTime?           @map("posted_at") @db.Timestamptz(3)
+  /// Goods receipts (Phase 7.4): the purchase order and the supplier's delivery note.
+  purchaseOrderId     String?             @map("purchase_order_id") @db.Uuid
+  deliveryNote        String?             @map("delivery_note") @db.VarChar(50)
   version             Int                 @default(1)
   createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  warehouse    Warehouse           @relation("StockDocWarehouse", fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  toWarehouse  Warehouse?          @relation("StockDocToWarehouse", fields: [organizationId, toWarehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  project      Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  requestedBy  OrganizationMember  @relation("StockDocRequester", fields: [organizationId, requestedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  decidedBy    OrganizationMember? @relation("StockDocDecider", fields: [organizationId, decidedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  lines        StockDocumentLine[]
-  transactions StockTransaction[]
+  warehouse     Warehouse           @relation("StockDocWarehouse", fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  toWarehouse   Warehouse?          @relation("StockDocToWarehouse", fields: [organizationId, toWarehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project       Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy   OrganizationMember  @relation("StockDocRequester", fields: [organizationId, requestedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy     OrganizationMember? @relation("StockDocDecider", fields: [organizationId, decidedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  purchaseOrder PurchaseOrder?      @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines         StockDocumentLine[]
+  transactions  StockTransaction[]
 
   @@unique([organizationId, documentNumber])
   @@unique([organizationId, id])
   @@index([organizationId, type, status])
   @@index([organizationId, projectId])
+  @@index([organizationId, purchaseOrderId])
   @@map("stock_documents")
 }
 
 model StockDocumentLine {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @map("organization_id") @db.Uuid
-  documentId     String   @map("document_id") @db.Uuid
-  lineNo         Int      @map("line_no")
-  itemId         String   @map("item_id") @db.Uuid
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  organizationId      String   @map("organization_id") @db.Uuid
+  documentId          String   @map("document_id") @db.Uuid
+  lineNo              Int      @map("line_no")
+  itemId              String   @map("item_id") @db.Uuid
   /// Always positive; `direction` says in or out (adjustments; others follow the type).
-  quantity       Decimal  @db.Decimal(18, 3)
-  direction      String   @db.VarChar(3)
+  quantity            Decimal  @db.Decimal(18, 3)
+  direction           String   @db.VarChar(3)
   /// Rate entered (adjustment IN) or the average cost used when posted.
-  unitCost       Decimal? @map("unit_cost") @db.Decimal(18, 4)
-  value          Decimal? @db.Decimal(18, 2)
+  unitCost            Decimal? @map("unit_cost") @db.Decimal(18, 4)
+  value               Decimal? @db.Decimal(18, 2)
+  /// Goods receipts: the purchase order line, and what was turned away (not stocked).
+  purchaseOrderLineId String?  @map("purchase_order_line_id") @db.Uuid
+  rejectedQuantity    Decimal? @map("rejected_quantity") @db.Decimal(18, 3)
 
-  document     StockDocument      @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  item         InventoryItem      @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
-  transactions StockTransaction[]
+  purchaseOrderLine PurchaseOrderLine? @relation(fields: [organizationId, purchaseOrderLineId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  document          StockDocument      @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  item              InventoryItem      @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  transactions      StockTransaction[]
 
   @@unique([organizationId, documentId, lineNo])
   @@unique([organizationId, id])
@@ -2176,4 +2197,209 @@ model ApprovalRequestStep {
   @@unique([organizationId, requestId, stepNo])
   @@unique([organizationId, id])
   @@map("approval_request_steps")
+}
+
+// ─── Purchasing (Phase 7.4) ─────────────────────────────────────────────────────
+
+enum PurchaseRequestStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+  CLOSED
+}
+
+enum QuotationStatus {
+  ACTIVE
+  ORDERED
+  CANCELLED
+}
+
+enum PurchaseOrderStatus {
+  PENDING_APPROVAL
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  REJECTED
+  CANCELLED
+  CLOSED
+}
+
+/// Items asked for a store (and usually a project); approved through the approvals engine.
+model PurchaseRequest {
+  id                  String                @id @default(uuid(7)) @db.Uuid
+  organizationId      String                @map("organization_id") @db.Uuid
+  /// PR-00001, gapless.
+  requestNumber       String                @map("request_number") @db.VarChar(20)
+  status              PurchaseRequestStatus
+  warehouseId         String                @map("warehouse_id") @db.Uuid
+  projectId           String?               @map("project_id") @db.Uuid
+  neededBy            DateTime?             @map("needed_by") @db.Date
+  notes               String?               @db.VarChar(500)
+  /// Sum of quantity × estimated rate (lines without a rate count 0).
+  estimatedAmount     Decimal               @map("estimated_amount") @db.Decimal(18, 2)
+  requestedByMemberId String                @map("requested_by_member_id") @db.Uuid
+  decidedAt           DateTime?             @map("decided_at") @db.Timestamptz(3)
+  rejectionReason     String?               @map("rejection_reason") @db.VarChar(500)
+  closedReason        String?               @map("closed_reason") @db.VarChar(300)
+  version             Int                   @default(1)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  warehouse   Warehouse             @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project     Project?              @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy OrganizationMember    @relation("PurchaseRequester", fields: [organizationId, requestedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines       PurchaseRequestLine[]
+  quotations  VendorQuotation[]
+  orders      PurchaseOrder[]
+
+  @@unique([organizationId, requestNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@index([organizationId, projectId])
+  @@map("purchase_requests")
+}
+
+model PurchaseRequestLine {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  requestId      String   @map("request_id") @db.Uuid
+  lineNo         Int      @map("line_no")
+  itemId         String   @map("item_id") @db.Uuid
+  quantity       Decimal  @db.Decimal(18, 3)
+  estimatedRate  Decimal? @map("estimated_rate") @db.Decimal(18, 4)
+
+  request        PurchaseRequest       @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  item           InventoryItem         @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  quotationLines VendorQuotationLine[]
+  orderLines     PurchaseOrderLine[]
+
+  @@unique([organizationId, requestId, lineNo])
+  @@unique([organizationId, requestId, itemId])
+  @@unique([organizationId, id])
+  @@map("purchase_request_lines")
+}
+
+/// What a supplier quoted for an approved request (compared item by item).
+model VendorQuotation {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  organizationId    String          @map("organization_id") @db.Uuid
+  /// QT-00001, gapless.
+  quotationNumber   String          @map("quotation_number") @db.VarChar(20)
+  requestId         String          @map("request_id") @db.Uuid
+  vendorId          String          @map("vendor_id") @db.Uuid
+  status            QuotationStatus
+  vendorReference   String?         @map("vendor_reference") @db.VarChar(50)
+  quotationDate     DateTime        @map("quotation_date") @db.Date
+  validUntil        DateTime?       @map("valid_until") @db.Date
+  deliveryDays      Int?            @map("delivery_days")
+  notes             String?         @db.VarChar(500)
+  taxableValue      Decimal         @map("taxable_value") @db.Decimal(18, 2)
+  gstAmount         Decimal         @map("gst_amount") @db.Decimal(18, 2)
+  total             Decimal         @db.Decimal(18, 2)
+  createdByMemberId String          @map("created_by_member_id") @db.Uuid
+  version           Int             @default(1)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  request   PurchaseRequest       @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  vendor    Vendor                @relation(fields: [organizationId, vendorId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy OrganizationMember    @relation("QuotationCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines     VendorQuotationLine[]
+  orders    PurchaseOrder[]
+
+  @@unique([organizationId, quotationNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, requestId])
+  @@map("vendor_quotations")
+}
+
+model VendorQuotationLine {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  quotationId    String  @map("quotation_id") @db.Uuid
+  requestLineId  String  @map("request_line_id") @db.Uuid
+  itemId         String  @map("item_id") @db.Uuid
+  quantity       Decimal @db.Decimal(18, 3)
+  rate           Decimal @db.Decimal(18, 4)
+  gstRate        Decimal @map("gst_rate") @db.Decimal(5, 2)
+  taxableValue   Decimal @map("taxable_value") @db.Decimal(18, 2)
+  gstAmount      Decimal @map("gst_amount") @db.Decimal(18, 2)
+
+  quotation   VendorQuotation     @relation(fields: [organizationId, quotationId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestLine PurchaseRequestLine @relation(fields: [organizationId, requestLineId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  item        InventoryItem       @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, quotationId, requestLineId])
+  @@unique([organizationId, id])
+  @@map("vendor_quotation_lines")
+}
+
+/// An order to a supplier, raised from an approved request; approved through the engine.
+model PurchaseOrder {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  organizationId    String              @map("organization_id") @db.Uuid
+  /// PO-00001, gapless.
+  poNumber          String              @map("po_number") @db.VarChar(20)
+  status            PurchaseOrderStatus
+  vendorId          String              @map("vendor_id") @db.Uuid
+  requestId         String              @map("request_id") @db.Uuid
+  quotationId       String?             @map("quotation_id") @db.Uuid
+  warehouseId       String              @map("warehouse_id") @db.Uuid
+  projectId         String?             @map("project_id") @db.Uuid
+  orderDate         DateTime            @map("order_date") @db.Date
+  expectedDate      DateTime?           @map("expected_date") @db.Date
+  paymentTerms      String?             @map("payment_terms") @db.VarChar(200)
+  notes             String?             @db.VarChar(500)
+  taxableValue      Decimal             @map("taxable_value") @db.Decimal(18, 2)
+  gstAmount         Decimal             @map("gst_amount") @db.Decimal(18, 2)
+  total             Decimal             @db.Decimal(18, 2)
+  issuedAt          DateTime?           @map("issued_at") @db.Timestamptz(3)
+  createdByMemberId String              @map("created_by_member_id") @db.Uuid
+  decidedAt         DateTime?           @map("decided_at") @db.Timestamptz(3)
+  rejectionReason   String?             @map("rejection_reason") @db.VarChar(500)
+  closedReason      String?             @map("closed_reason") @db.VarChar(300)
+  version           Int                 @default(1)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vendor    Vendor              @relation(fields: [organizationId, vendorId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  request   PurchaseRequest     @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  quotation VendorQuotation?    @relation(fields: [organizationId, quotationId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  warehouse Warehouse           @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project   Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy OrganizationMember  @relation("PurchaseOrderCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines     PurchaseOrderLine[]
+  receipts  StockDocument[]
+
+  @@unique([organizationId, poNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, status])
+  @@index([organizationId, requestId])
+  @@index([organizationId, vendorId])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderLine {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  orderId        String  @map("order_id") @db.Uuid
+  lineNo         Int     @map("line_no")
+  requestLineId  String  @map("request_line_id") @db.Uuid
+  itemId         String  @map("item_id") @db.Uuid
+  quantity       Decimal @db.Decimal(18, 3)
+  rate           Decimal @db.Decimal(18, 4)
+  gstRate        Decimal @map("gst_rate") @db.Decimal(5, 2)
+  taxableValue   Decimal @map("taxable_value") @db.Decimal(18, 2)
+  gstAmount      Decimal @map("gst_amount") @db.Decimal(18, 2)
+
+  order        PurchaseOrder       @relation(fields: [organizationId, orderId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestLine  PurchaseRequestLine @relation(fields: [organizationId, requestLineId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  item         InventoryItem       @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  receiptLines StockDocumentLine[]
+
+  @@unique([organizationId, orderId, lineNo])
+  @@unique([organizationId, orderId, requestLineId])
+  @@unique([organizationId, id])
+  @@map("purchase_order_lines")
 }

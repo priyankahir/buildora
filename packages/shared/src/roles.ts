@@ -239,12 +239,14 @@ export const SYSTEM_ROLE_TEMPLATES: readonly SystemRoleTemplate[] = [
   {
     key: 'INVENTORY_MANAGER',
     name: 'Inventory Manager',
-    description: 'Manages warehouses, stock movements and adjustments.',
+    description: 'Manages warehouses, stock movements, adjustments and goods receipts.',
     permissions: unique(STAFF_BASICS, moduleKeys('inventory'), [
       'org.member.view',
       'project.view',
       'procurement.request.view',
       'procurement.request.create',
+      'procurement.po.view',
+      'procurement.grn.create',
       'vendor.view',
       'report.view',
     ]),

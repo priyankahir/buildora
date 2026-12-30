@@ -221,11 +221,34 @@ flowchart LR
   GRN --> STK[Stock RECEIPT transactions] --> BILL[Vendor bill matched to PO + GRN] --> VP[Vendor payment]
 ```
 
-- PR: `DRAFT → SUBMITTED → APPROVED | REJECTED → CONVERTED`.
-- PO: `DRAFT → PENDING_APPROVAL → APPROVED → ISSUED → PARTIALLY_RECEIVED → RECEIVED → CLOSED | CANCELLED`
-  (cancel only with nothing received).
-- GRN: records accepted vs rejected quantity per line; received quantity ≤ ordered quantity +
-  tolerance %. Posting a GRN writes stock transactions and updates balances **in the same transaction**.
+Built in Phase 7.4 (`modules/procurement`, screens under **Procurement**):
+
+- **Purchase request (PR-00001)**: a store or site asks for items (quantity, optional expected rate)
+  for a store; a site store's project is used, a central store may name a project or none (general
+  stock). It goes straight to the approvals engine (§7; default step `procurement.request.approve`
+  in the request's project), valued at quantity × expected rate.
+  `PENDING_APPROVAL → APPROVED | REJECTED`; the requester may withdraw it while it waits
+  (`CANCELLED`); an approved request is `CLOSED` with a reason when nothing more will be ordered.
+- **Quotations (QT-00001)** are recorded against an approved request: supplier (must be an active
+  *supplier* vendor), date (not in the future), valid until, delivery days, and a rate + GST slab
+  (0/5/12/18/28 %) for each item quoted. The request page compares them side by side per item and
+  marks the lowest rate before GST ("Lowest rate", in words). `ACTIVE → ORDERED` when an order is
+  raised from it, or `CANCELLED`.
+- **Purchase order (PO-00001)**: raised from an approved request, from a chosen quotation (its
+  supplier; only items it quoted) or directly. Quantity per item ≤ what is still to be ordered
+  (open orders count their full quantity, a closed order only what it received). Totals per line:
+  taxable value = quantity × rate, GST = taxable × rate %, rounded half-up to paise; the approval
+  rule uses the total with GST. `PENDING_APPROVAL → APPROVED | REJECTED`; the author may withdraw it
+  while it waits. An approved order is printed as a PDF, **marked as sent** once (`issuedAt`), and
+  `CANCELLED` with a reason while nothing has arrived. Receipts move it to `PARTIALLY_RECEIVED` and
+  `RECEIVED`; a partly received order may be `CLOSED` with a reason (the rest can be ordered again).
+- **Goods receipt (GRN-00001)**: against an approved, open order, into the order's store. Per line:
+  accepted quantity (≤ still due) goes into stock **at the order rate before GST** (a RECEIPT stock
+  document with IN moves, same transaction); rejected quantity is recorded only (not stocked, still
+  owed by the supplier). Date between the order date and today. A receipt that only rejects goods
+  leaves the order's status as it was.
+- No accounting entries yet: GRNs change stock only. Posting to the ledger (GRNI, payables) and the
+  CGST/SGST vs IGST split come with vendor bills in 7.5.
 - **Three-way match** (PO ↔ GRN ↔ vendor bill) on quantity and rate; mismatches need approval.
 - Vendor payment allocation mirrors customer payment allocation (idempotent, locked, audited).
 - **Vendors & contractors (Phase 7.1).** One list: each vendor is a supplier, a contractor or both.
@@ -250,7 +273,8 @@ Built in Phase 7.2 (`modules/stock`, screens under **Inventory & materials**):
   - **Adjustment** (ADJ): opening stock, a count difference, damage. Goes through the approvals
     engine (§7, since 7.3); IN lines carry a rate, OUT lines are valued at the average cost on
     approval. The requester may withdraw it; a rejection needs a reason.
-  - **Goods receipt** (GRN): from purchase orders in 7.4.
+  - **Goods receipt** (GRN): posted from a purchase order (§4, since 7.4), at the order rate; the
+    movement page links the order, supplier and delivery note and shows rejected quantities.
 - Every posting locks the (warehouse, item) balance rows in a fixed order, writes append-only
   `stock_transactions` and updates `stock_balances` in the same transaction. Stock never goes
   negative (an organization setting to allow it may come later). Taking the whole quantity takes

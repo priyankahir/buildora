@@ -68,7 +68,7 @@ const EMPTY_BALANCES: StockBalanceDto[] = [];
 const EMPTY_WAREHOUSES: WarehouseDto[] = [];
 
 /** A compact single-choice filter ("All …" or one value). */
-function FilterSelect({
+export function FilterSelect({
   label,
   value,
   allLabel,

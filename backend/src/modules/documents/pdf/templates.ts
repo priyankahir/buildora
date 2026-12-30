@@ -571,3 +571,119 @@ export function bookingFormDocument(d: BookingDocData): TDocumentDefinitions {
     content,
   });
 }
+
+// ─── Purchase order (Phase 7.4) ──────────────────────────────────────────────────
+
+export interface PurchaseOrderPdfData {
+  letterhead: Letterhead;
+  poNumber: string;
+  orderDate: string;
+  expectedDate: string | null;
+  requestNumber: string;
+  quotationReference: string | null;
+  vendor: {
+    name: string;
+    legalName: string | null;
+    gstin: string | null;
+    address: string | null;
+    contact: string | null;
+  };
+  deliverTo: { name: string; address: string | null; project: string | null };
+  lines: {
+    description: string;
+    quantity: string;
+    rate: string;
+    gstRate: string;
+    taxableValue: string;
+    gstAmount: string;
+    total: string;
+  }[];
+  taxableValue: string;
+  gstAmount: string;
+  total: string;
+  paymentTerms: string | null;
+  notes: string | null;
+  generatedAt: Date;
+}
+
+export function purchaseOrderDocument(d: PurchaseOrderPdfData): TDocumentDefinitions {
+  const content = compact([
+    letterheadBlock(d.letterhead),
+    titleBand('PURCHASE ORDER', { text: d.poNumber }),
+    twoColumns(
+      {
+        stack: compact([
+          { text: 'To', color: COLORS.muted },
+          { text: d.vendor.legalName ?? d.vendor.name, bold: true },
+          d.vendor.address ? { text: d.vendor.address } : null,
+          d.vendor.gstin ? { text: `GSTIN: ${d.vendor.gstin}` } : null,
+          d.vendor.contact ? { text: d.vendor.contact } : null,
+        ]),
+      },
+      fieldGrid(
+        [
+          ['PO no.', d.poNumber],
+          ['Date', calendarDate(d.orderDate)],
+          ['Deliver by', d.expectedDate ? calendarDate(d.expectedDate) : 'As agreed'],
+          ['Our request', d.requestNumber],
+          ['Your quotation', d.quotationReference],
+        ],
+        80,
+      ),
+    ),
+    sectionHeading('Deliver to'),
+    {
+      text: joinParts(
+        [
+          d.deliverTo.name,
+          d.deliverTo.address,
+          d.deliverTo.project ? `Project: ${d.deliverTo.project}` : null,
+        ],
+        '\n',
+      ),
+      margin: [0, 0, 0, 8],
+    },
+    dataTable(
+      [
+        { header: 'Item', width: '*' },
+        { header: 'Quantity', width: 62, align: 'right' },
+        { header: 'Rate', width: 58, align: 'right' },
+        { header: 'GST', width: 30, align: 'right' },
+        { header: 'Taxable', width: 70, align: 'right' },
+        { header: 'GST amt', width: 60, align: 'right' },
+        { header: 'Total', width: 72, align: 'right' },
+      ],
+      d.lines.map((l) => [
+        l.description,
+        l.quantity,
+        inr(l.rate),
+        `${l.gstRate}%`,
+        inr(l.taxableValue),
+        inr(l.gstAmount),
+        inr(l.total),
+      ]),
+      [['Total', '', '', '', inr(d.taxableValue), inr(d.gstAmount), inr(d.total)]],
+    ),
+    {
+      text: `Order value in words: ${amountInWordsIndian(d.total)}`,
+      color: COLORS.muted,
+      margin: [0, 0, 0, 6],
+    },
+    d.paymentTerms ? fieldGrid([['Payment terms', d.paymentTerms]], 90) : null,
+    d.notes ? { text: d.notes, margin: [0, 4, 0, 4] } : null,
+    {
+      text: 'Please quote the PO number on your delivery challan and invoice. Goods are accepted after inspection at the delivery address; rejected goods are returned at your cost.',
+      color: COLORS.muted,
+      fontSize: 8.5,
+      margin: [0, 8, 0, 0],
+    },
+    signatureBlock(d.letterhead),
+    letterFooterText(d.letterhead),
+  ]);
+  return documentShell({
+    title: `Purchase order ${d.poNumber}`,
+    reference: d.poNumber,
+    generatedAt: d.generatedAt,
+    content,
+  });
+}

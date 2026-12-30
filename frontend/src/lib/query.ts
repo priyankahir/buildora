@@ -36,6 +36,7 @@ export const tenantKeys = {
   vendors: (orgId: string) => ['org', orgId, 'vendors'] as const,
   stock: (orgId: string) => ['org', orgId, 'stock'] as const,
   approvals: (orgId: string) => ['org', orgId, 'approvals'] as const,
+  procurement: (orgId: string) => ['org', orgId, 'procurement'] as const,
   bookings: (orgId: string) => ['org', orgId, 'bookings'] as const,
   paymentPlans: (orgId: string) => ['org', orgId, 'payment-plans'] as const,
   finance: (orgId: string) => ['org', orgId, 'finance'] as const,

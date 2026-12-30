@@ -55,6 +55,7 @@ export const documentSelect = {
   requestedByMemberId: true,
   decidedAt: true,
   rejectionReason: true,
+  deliveryNote: true,
   postedAt: true,
   version: true,
   createdAt: true,
@@ -63,6 +64,9 @@ export const documentSelect = {
   project: { select: { id: true, name: true } },
   requestedBy: { select: memberRefSelect },
   decidedBy: { select: memberRefSelect },
+  purchaseOrder: {
+    select: { id: true, poNumber: true, vendor: { select: { id: true, name: true } } },
+  },
   _count: { select: { lines: true } },
 } as const satisfies Prisma.StockDocumentSelect;
 export type DocumentRow = Prisma.StockDocumentGetPayload<{ select: typeof documentSelect }>;
@@ -75,6 +79,7 @@ export const lineSelect = {
   direction: true,
   unitCost: true,
   value: true,
+  rejectedQuantity: true,
   item: itemRef,
 } as const satisfies Prisma.StockDocumentLineSelect;
 export type LineRow = Prisma.StockDocumentLineGetPayload<{ select: typeof lineSelect }>;

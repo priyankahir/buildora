@@ -142,6 +142,21 @@ export const AUDIT_ACTIONS = [
   'approval.approved',
   'approval.rejected',
   'approval.cancelled',
+  'purchase_request.created',
+  'purchase_request.approved',
+  'purchase_request.rejected',
+  'purchase_request.withdrawn',
+  'purchase_request.closed',
+  'quotation.recorded',
+  'quotation.cancelled',
+  'purchase_order.created',
+  'purchase_order.approved',
+  'purchase_order.rejected',
+  'purchase_order.withdrawn',
+  'purchase_order.issued',
+  'purchase_order.cancelled',
+  'purchase_order.closed',
+  'goods.received',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -171,6 +186,9 @@ export const AUDIT_ENTITY_TYPES = [
   'stock_document',
   'approval_rule',
   'approval_request',
+  'purchase_request',
+  'quotation',
+  'purchase_order',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -284,6 +302,21 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'approval.approved': 'Approved',
   'approval.rejected': 'Rejected',
   'approval.cancelled': 'Approval request withdrawn',
+  'purchase_request.created': 'Purchase request raised',
+  'purchase_request.approved': 'Purchase request approved',
+  'purchase_request.rejected': 'Purchase request rejected',
+  'purchase_request.withdrawn': 'Purchase request withdrawn',
+  'purchase_request.closed': 'Purchase request closed',
+  'quotation.recorded': 'Supplier quotation recorded',
+  'quotation.cancelled': 'Supplier quotation cancelled',
+  'purchase_order.created': 'Purchase order raised',
+  'purchase_order.approved': 'Purchase order approved',
+  'purchase_order.rejected': 'Purchase order rejected',
+  'purchase_order.withdrawn': 'Purchase order withdrawn',
+  'purchase_order.issued': 'Purchase order sent to supplier',
+  'purchase_order.cancelled': 'Purchase order cancelled',
+  'purchase_order.closed': 'Purchase order closed',
+  'goods.received': 'Goods received',
 };
 
 export type AuditValue = string | number | boolean | null | string[];

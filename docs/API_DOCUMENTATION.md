@@ -427,6 +427,40 @@ Deleting a custom role that a rule or a past request uses → 409 `CONFLICT`. Au
 `approval_rule.created|updated|archived`, `approval.requested`, `approval.step_approved`,
 `approval.approved`, `approval.rejected`, `approval.cancelled`.
 
+### Added in Phase 7.4 (purchasing)
+
+Under `/organization/procurement`. Purchase requests follow their project: the route lets in anyone
+holding the key in some project; the service checks the request's own project (requesters always
+see their own; others without access get 404). Quotations, orders and receipts are organization-wide.
+
+| Method & path | Permission | Notes |
+| --- | --- | --- |
+| `GET /procurement/requests` | any of `procurement.request.view|request.create|quotation.manage|po.view|po.create` (scoped) | `?status=&q=(number)&cursor=&pageSize`; only requests the member may see, newest first |
+| `GET /procurement/requests/{id}` | same | Lines with `orderedQuantity`/`receivedQuantity`, `approval`, and its orders |
+| `POST /procurement/requests` | scoped `procurement.request.create` (in the request's project) | `{ warehouseId, projectId?, neededBy?, notes?, lines: [{ itemId, quantity, estimatedRate? }] }` (1–50, each item once). A site store forces its project (another one → 422 `projectId`). Opens an approval request; `PR-00001` |
+| `POST /procurement/requests/{id}/withdraw` | scoped `procurement.request.create` | `{ version }`; only the requester, only while waiting |
+| `POST /procurement/requests/{id}/close` | scoped any of `procurement.request.approve|po.create` | `{ reason, version }`; approved requests only |
+| `GET /procurement/requests/{id}/quotations` | as for the request | All quotations, cancelled ones included |
+| `POST /procurement/requests/{id}/quotations` | `procurement.quotation.manage` (+ `vendor.view`) | `{ vendorId, vendorReference?, quotationDate, validUntil?, deliveryDays?, notes?, lines: [{ requestLineId, rate, gstRate: 0|5|12|18|28 }] }`. Approved requests only; an active supplier; quantity = the requested one. `QT-00001` |
+| `POST /procurement/quotations/{id}/cancel` | `procurement.quotation.manage` | `{ version }`; only while not ordered from |
+| `GET /procurement/orders` | `procurement.po.view` | `?status=&vendorId=&q=&cursor=&pageSize` |
+| `GET /procurement/orders/{id}` | `procurement.po.view` | Lines with received/rejected quantities, `approval`, `receipts` |
+| `POST /procurement/orders` | `procurement.po.create` (+ `vendor.view`) | `{ requestId, quotationId?, vendorId, expectedDate?, paymentTerms?, notes?, lines: [{ requestLineId, quantity, rate, gstRate }] }`. From a quotation: same supplier, quoted items only. Quantity ≤ still to order (422 on the line). Opens an approval request with the total; `PO-00001` |
+| `POST /procurement/orders/{id}/withdraw` | `procurement.po.create` | `{ version }`; only its author, only while waiting |
+| `POST /procurement/orders/{id}/issue` | `procurement.po.create` | `{ version }`; marks an approved order as sent, once |
+| `POST /procurement/orders/{id}/cancel` | `procurement.po.cancel` | `{ reason, version }`; approved orders with nothing received |
+| `POST /procurement/orders/{id}/close` | `procurement.po.cancel` | `{ reason, version }`; partly received orders |
+| `POST /procurement/orders/{id}/receipts` | `procurement.grn.create` | `{ documentDate, deliveryNote?, notes?, lines: [{ orderLineId, quantity (≥ 0, accepted), rejectedQuantity? }] }`; each line accepts or rejects something. Accepted ≤ still due; posts a `RECEIPT` stock document (`GRN-00001`) at the order rate. Returns the order |
+| `GET /procurement/orders/{id}/purchase-order.pdf` | `procurement.po.view` | Approved, received or closed orders (else 422 `INVALID_STATE`) |
+
+Wrong state (not approved, already sent, goods arrived …) → 422 `INVALID_STATE`; stale `version` →
+409. Purchase requests and orders are decided through `POST /approvals/{id}/decision` (default steps
+`procurement.request.approve` / `procurement.po.approve`, in the document's project). Stock
+documents now carry `purchaseOrder { id, poNumber, vendor }`, `deliveryNote` and, per line,
+`rejectedQuantity`. Audit actions: `purchase_request.created|approved|rejected|withdrawn|closed`,
+`quotation.recorded|cancelled`, `purchase_order.created|approved|rejected|withdrawn|issued|cancelled|closed`,
+`goods.received`.
+
 ## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |

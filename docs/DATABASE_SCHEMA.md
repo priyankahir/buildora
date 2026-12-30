@@ -484,7 +484,7 @@ permission), S = soft/archive, N = never deleted (reverse/cancel only).
 | | expenses, expense_categories, tax_rates | ✓ | opt | ✓ | ✓ | N / S | – |
 | | vendor_bills, vendor_payments, vendor_payment_allocations | ✓ | opt | ✓ | ✓ | N | (org, number) |
 | | document_sequences | ✓ | – | – | – | N | PK |
-| Procurement | purchase_requests(+items), vendor_quotations(+items), purchase_orders(+items), goods_receipt_notes(+items) | ✓ | ✓ | PO/GRN ✓ | ✓ | N after approval | (org, number) |
+| Procurement | purchase_requests (+ purchase_request_lines, one per item), vendor_quotations (+ vendor_quotation_lines: rate, GST slab), purchase_orders (+ purchase_order_lines: quantity, rate, GST slab, taxable value, GST; Phase 7.4). Goods receipts are `stock_documents` of type RECEIPT with `purchase_order_id`, `delivery_note`, and lines with `purchase_order_line_id`, `rejected_quantity` | ✓ | opt | ✓ | ✓ | N (status paths and frozen fields by trigger; lines append-only) | (org, request_number), (org, quotation_number), (org, po_number) |
 | Inventory | warehouses (central or site store of one project), inventory_items (unit, reorder level; Phase 7.2) | ✓ | opt | – | ✓ | S (archived) | (org, code), (org, item_code), lower(name) among active items |
 | | stock_documents (+ stock_document_lines): issue, return, transfer, adjustment (four-eyes), receipt (7.4) | ✓ | opt | value ✓ | ✓ | N once decided (trigger) | (org, document_number) |
 | | stock_transactions (append-only ledger), stock_balances (cache, never negative) | ✓ | opt | value ✓ | ✓ / – | N (trigger, no UPDATE/DELETE) | PK (org, warehouse, item) on balances |

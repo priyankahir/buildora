@@ -50,6 +50,15 @@ Implementation map:
   in another organization the owner belongs to. Proof:
   `backend/src/modules/impersonation/__tests__/impersonation.integration.test.ts` (other-org
   member → 404; the session does not apply in a second organization).
+- Phase 7.4: `purchase_requests`, `purchase_request_lines`, `vendor_quotations`,
+  `vendor_quotation_lines`, `purchase_orders` and `purchase_order_lines` use the standard policy
+  and composite FKs (store → `warehouses`, project → `projects`, supplier → `vendors`, item →
+  `inventory_items`, members → `organization_members`, lines → their header and request line, the
+  receipt's `purchase_order_id` / `purchase_order_line_id` on stock documents and lines, all as
+  `(organization_id, id)`), so an order can never name another organization's request, supplier or
+  item. Proof: `backend/src/modules/procurement/__tests__/procurement.integration.test.ts` (the other
+  organization lists nothing, gets 404 on requests and orders, and cannot order from this
+  organization's request).
 - Phase 7.3: `approval_rules`, `approval_rule_steps`, `approval_requests` and
   `approval_request_steps` use the standard policy and composite FKs (rule steps and request steps →
   `roles`, project → `projects`, requester, creator and actor → `organization_members`, all as

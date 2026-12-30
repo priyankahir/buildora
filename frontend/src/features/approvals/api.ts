@@ -26,8 +26,8 @@ export const approvalKeys = {
 /** The area whose documents an approval decides (refreshed after a decision). */
 const ENTITY_ROOT: Record<ApprovalEntityType, (orgId: string) => readonly string[]> = {
   STOCK_ADJUSTMENT: tenantKeys.stock,
-  PURCHASE_REQUEST: tenantKeys.approvals,
-  PURCHASE_ORDER: tenantKeys.approvals,
+  PURCHASE_REQUEST: tenantKeys.procurement,
+  PURCHASE_ORDER: tenantKeys.procurement,
 };
 
 type Page<T> = { data: T[]; meta: CursorPageMeta };

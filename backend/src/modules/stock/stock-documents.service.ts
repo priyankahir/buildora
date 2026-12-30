@@ -76,8 +76,8 @@ async function estimateAdjustment(
   }, D(0));
 }
 
-const sequenceKey = (type: StockDocumentType) => `stock_${type.toLowerCase()}`;
-const dateOnly = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+export const sequenceKey = (type: StockDocumentType) => `stock_${type.toLowerCase()}`;
+export const dateOnly = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
 interface DocumentScope {
   warehouseIds: string[];
@@ -147,7 +147,7 @@ async function detail(tx: TenantTx, ctx: TenantContext, row: DocumentRow) {
 }
 
 /** One readable line per move, e.g. "Cement OPC 53: OUT 10 BAG in MAIN, value 4200.00". */
-const auditLines = (planned: PlannedMove[], names: StockNames) =>
+export const auditLines = (planned: PlannedMove[], names: StockNames) =>
   planned.map((p) => {
     const item = names.items.get(p.itemId);
     const code = names.warehouses.get(p.warehouseId)?.code ?? p.warehouseId;

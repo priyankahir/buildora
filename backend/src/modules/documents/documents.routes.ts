@@ -10,6 +10,7 @@ import {
 import { getTenant } from '../../middlewares/authenticate.js';
 import {
   requireAnyScopedPermission,
+  requirePermission,
   requireScopedPermission,
 } from '../../middlewares/require-permission.js';
 import { validate, validated } from '../../middlewares/validate.js';
@@ -60,6 +61,7 @@ export function fileRoutes(c: DocumentsController): Router {
 const paymentParams = yup.object({ paymentId: uuidString().required() });
 const invoiceParams = yup.object({ invoiceId: uuidString().required() });
 const bookingParams = yup.object({ bookingId: uuidString().required() });
+const orderParams = yup.object({ orderId: uuidString().required() });
 
 function sendPdf(res: Response, file: PdfFile): void {
   res
@@ -124,6 +126,17 @@ export function pdfRoutes(service: PdfDocumentsService): Router {
       sendPdf(
         res,
         await service.allotmentLetter(t(req), validated(req, 'params', bookingParams).bookingId),
+      );
+    }) satisfies RequestHandler,
+  );
+  r.get(
+    '/procurement/orders/:orderId/purchase-order.pdf',
+    requirePermission('procurement.po.view'),
+    validate({ params: orderParams }),
+    (async (req, res) => {
+      sendPdf(
+        res,
+        await service.purchaseOrder(t(req), validated(req, 'params', orderParams).orderId),
       );
     }) satisfies RequestHandler,
   );

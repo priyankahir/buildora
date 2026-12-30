@@ -80,6 +80,23 @@ function linesColumns(doc: StockDocumentDetailDto) {
       ),
       meta: { align: 'right' },
     }),
+    ...(doc.type === 'RECEIPT'
+      ? [
+          h.display({
+            id: 'rejected',
+            header: 'Rejected',
+            cell: ({ row }) =>
+              row.original.rejectedQuantity ? (
+                <span className="tabular whitespace-nowrap">
+                  {formatQuantity(row.original.rejectedQuantity, row.original.item.unit)}
+                </span>
+              ) : (
+                none
+              ),
+            meta: { align: 'right' },
+          }),
+        ]
+      : []),
     h.display({
       id: 'rate',
       header: 'Rate',
@@ -214,9 +231,26 @@ export function StockDocumentDetail({ documentId }: { documentId: string }) {
     { label: 'Movement', value: STOCK_LABELS.documentType[doc.type] },
     { label: 'Where', value: route },
     { label: 'Date', value: formatDate(doc.documentDate) },
+    ...(doc.purchaseOrder
+      ? [
+          {
+            label: 'Purchase order',
+            value: (
+              <Link
+                href={workspaceHref(slug, `/procurement/orders/${doc.purchaseOrder.id}`)}
+                className="font-medium text-primary hover:underline"
+              >
+                {doc.purchaseOrder.poNumber}
+              </Link>
+            ),
+          },
+          { label: 'Supplier', value: doc.purchaseOrder.vendor.name },
+          { label: 'Delivery note', value: doc.deliveryNote ?? none },
+        ]
+      : []),
     ...(doc.reason ? [{ label: 'Reason', value: ADJUSTMENT_REASON_LABELS[doc.reason] }] : []),
     {
-      label: 'Recorded by',
+      label: doc.type === 'RECEIPT' ? 'Received by' : 'Recorded by',
       value: `${doc.requestedBy.name}, ${formatDate(doc.createdAt, { withTime: true })}`,
     },
     ...(doc.decidedBy && doc.type === 'ADJUSTMENT'

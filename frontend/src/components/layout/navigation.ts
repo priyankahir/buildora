@@ -92,7 +92,13 @@ export const NAV_SECTIONS: NavSection[] = [
         label: 'Procurement',
         path: '/procurement',
         icon: ShoppingCart,
-        anyOf: ['procurement.request.view', 'procurement.po.view', 'procurement.request.create'],
+        anyOf: [
+          'procurement.request.view',
+          'procurement.request.create',
+          'procurement.quotation.manage',
+          'procurement.po.view',
+          'procurement.po.create',
+        ],
       },
       {
         label: 'Vendors & Contractors',

@@ -60,7 +60,7 @@ Legend: **M** manage (all actions in module) · **A** approve + all below · **C
 | Bookings | M | M | V | A (confirm, cancel, transfer, discount ≤ limit), E | hold, confirm request | V, cancel approve (refund) | V | – | – | – | – | – | V |
 | Finance invoices / payments | M | M | V (project) | V | V (own customers) | A (post, reverse, period close), E | C (record, issue, draft journals) | – | – | – | – | – | V |
 | Expenses | M | M | C (project) | – | – | A | C | C (site) | C | – | – | C (own) | V |
-| Procurement | M | M | A (project) | – | – | V | V | C requests | A | C requests | – | C requests (own) | V |
+| Procurement | M | M | A (project) | – | – | V | V | C requests | A | C requests, receive goods | – | C requests (own) | V |
 | Inventory | M | M | V | – | – | V | V | issue | V | A (adjust approve) | – | – | V |
 | Construction | M | M | A | – | – | – | – | A | – | – | – | C DSR (assigned) | V |
 | Vendors / contractors | M | M | V | – | – | V | V | V | M | V | – | – | V |
@@ -74,6 +74,15 @@ Notes:
 - Read Only never gets export, KYC unmasked, or audit log access.
 - Segregation of duties default: the user who records a payment reversal or posts a manual journal
   cannot approve it (org setting, on by default for Finance Mgr/Accountant).
+- Purchasing (Phase 7.4): purchase requests follow their project (`procurement.request.*` may be
+  held for one project); quotations, orders and receipts are organization-wide. Requests are approved
+  with `procurement.request.approve` (Project Manager for their project), orders with
+  `procurement.po.approve` (sensitive; Project Manager for their project, Procurement Manager, Owner,
+  Admin) unless an approval rule says otherwise — never by their author. Procurement Manager records
+  quotations, raises, sends, cancels and closes orders and may also receive goods. **Template
+  change:** Inventory Manager now also has `procurement.po.view` and `procurement.grn.create` (the
+  store receives the goods). This applies to organizations created from now on; existing
+  organizations keep their roles and can add the two permissions in Roles & Permissions.
 - Approvals (Phase 7.3): `approval.act` (already in the staff templates; not in Sales Executive,
   Accountant, Employee or Read Only) is needed to decide any step. Which steps a member may decide follows the
   approval rules: a step names a role, held organization-wide or for the document's project. Without

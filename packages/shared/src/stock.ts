@@ -389,6 +389,8 @@ export interface StockDocumentLineDto {
   unitCost: string | null;
   /** Value moved, once posted. */
   value: string | null;
+  /** Goods receipts: quantity refused at the gate (not added to stock), else null. */
+  rejectedQuantity: string | null;
 }
 
 export interface StockDocumentDto {
@@ -410,6 +412,10 @@ export interface StockDocumentDto {
   decidedBy: MemberRefDto | null;
   decidedAt: string | null;
   rejectionReason: string | null;
+  /** Goods receipts: the purchase order received against. */
+  purchaseOrder: { id: string; poNumber: string; vendor: { id: string; name: string } } | null;
+  /** Goods receipts: the supplier's delivery note / challan number. */
+  deliveryNote: string | null;
   postedAt: string | null;
   version: number;
 }

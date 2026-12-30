@@ -84,6 +84,8 @@ export function toDocumentDto(row: DocumentRow): StockDocumentDto {
     decidedBy: row.decidedBy ? toMemberRef(row.decidedBy) : null,
     decidedAt: row.decidedAt?.toISOString() ?? null,
     rejectionReason: row.rejectionReason,
+    purchaseOrder: row.purchaseOrder,
+    deliveryNote: row.deliveryNote,
     postedAt: row.postedAt?.toISOString() ?? null,
     version: row.version,
   };
@@ -115,6 +117,7 @@ export function toDocumentDetailDto(
         direction: l.direction as 'IN' | 'OUT',
         unitCost: unitCost ? rate(unitCost) : null,
         value: value ? money(value) : null,
+        rejectedQuantity: l.rejectedQuantity?.gt(0) ? qty(l.rejectedQuantity) : null,
       };
     }),
   };

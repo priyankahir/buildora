@@ -6,8 +6,20 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 ## Current phase
 
 Phase 0 approved (2026-12-25). **Phases 1–6 complete (MVP release candidate). Phase 7 (operations)
-in progress, purchasing first: 7.1 vendors & contractors, 7.2 inventory and 7.3 approvals engine
-done;** next 7.4 purchasing (PR → PO → GRN), 7.5 payables & expenses, 7.6 construction.
+in progress, purchasing first: 7.1 vendors & contractors, 7.2 inventory, 7.3 approvals engine and
+7.4 purchasing done;** next 7.5 payables & expenses, 7.6 construction.
+
+Purchasing patterns (Phase 7.4, `modules/procurement`):
+- Requests follow their project (`holdsForRequest`/`requestVisibilityWhere`, requester always sees
+  own → else 404); quotations, orders, receipts are org-wide. Suppliers via `loadSupplier`
+  (`vendor.view`, active `isSupplier`).
+- Ordering locks the request row first (then the quotation); "still to order" comes from
+  `orderedByRequestLine` (open orders count full quantity, CLOSED only what was received).
+- Money per line only via `lineAmounts`/`sumAmounts` (`procurement.mapper.ts`, half-up to paise);
+  approval amount = total with GST. INVALID_STATE is 422, stale version 409.
+- A goods receipt is a RECEIPT stock document (`purchase_order_id` required by CHECK) posted with
+  `planMoves`/`writeMoves` at the PO rate; rejected quantity lives on the line, not in stock. 7.5
+  bills match against PO lines and receipt lines.
 
 Approval patterns (Phase 7.3, `modules/approvals`):
 - A document that needs approval calls `openApproval(tx, ctx, { entityType, entityId, entityLabel,
