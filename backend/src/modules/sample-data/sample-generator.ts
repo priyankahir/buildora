@@ -11,6 +11,8 @@ import {
   paymentPlanInputSchema,
   paymentRecordSchema,
   projectInputSchema,
+  vendorBankAccountInputSchema,
+  vendorInputSchema,
   type BookingDto,
   type CustomerDto,
 } from '@buildora/shared';
@@ -28,6 +30,7 @@ import { createLeadsService } from '../crm/leads.service.js';
 import { createCustomersService } from '../customers/customers.service.js';
 import { localDay } from '../dashboard/dashboard.service.js';
 import { createInvoicesService } from '../finance/invoices.service.js';
+import { createVendorsService } from '../vendors/vendors.service.js';
 import { createPaymentsService } from '../finance/payments.service.js';
 import { createInventoryService } from '../inventory/inventory.service.js';
 import { createProjectsService } from '../projects/projects.service.js';
@@ -98,6 +101,37 @@ const LEADS = [
   ['Zoya Khan', 'Referral', '3BHK'],
   ['Om Chauhan', 'Property portal', '2BHK'],
   ['Pooja Rana', 'Walk-in', '2BHK'],
+] as const;
+
+/** Suppliers and contractors (fictional; GSTINs follow the format, not real businesses). */
+const VENDORS = [
+  {
+    name: 'Shree Cement & Steel',
+    isSupplier: true,
+    category: 'Cement & steel',
+    gstin: '24AAACS1234A1Z5',
+    paymentTermsDays: 30,
+  },
+  {
+    name: 'Patel Sand & Aggregates',
+    isSupplier: true,
+    category: 'Sand & aggregates',
+    paymentTermsDays: 15,
+  },
+  {
+    name: 'Mehta Electricals',
+    isSupplier: true,
+    isContractor: true,
+    category: 'Electrical',
+    paymentTermsDays: 30,
+  },
+  { name: 'Kale Masonry Works', isContractor: true, category: 'Masonry', paymentTermsDays: 7 },
+  {
+    name: 'Desai Plumbing Contractors',
+    isContractor: true,
+    category: 'Plumbing',
+    paymentTermsDays: 15,
+  },
 ] as const;
 
 /** Follow-ups on the first leads: one overdue, the rest over the coming days. */
@@ -348,6 +382,35 @@ export async function generateSampleData(deps: SampleGeneratorDeps, ctx: TenantC
         input(followUpInputSchema, {
           dueAt: new Date(Date.now() + followUp.inHours * 60 * 60 * 1000).toISOString(),
           note: followUp.note,
+        }),
+      );
+    }
+  }
+
+  // ── Vendors & contractors ─────────────────────────────────────────────────────
+  const vendors = createVendorsService({ prisma, bankBox: deps.kycBox });
+  for (const [i, v] of VENDORS.entries()) {
+    const vendor = await vendors.create(
+      ctx,
+      input(vendorInputSchema, {
+        ...v,
+        contactName: 'Sales desk',
+        phone: `90000${String(20001 + i)}`,
+        city: 'Ahmedabad',
+        state: 'Gujarat',
+      }),
+    );
+    // One bank account waiting for approval: someone other than the owner who entered it
+    // has to approve it (four-eyes), which shows how bank changes are guarded.
+    if (i === 0) {
+      await vendors.requestBankAccount(
+        ctx,
+        vendor.id,
+        input(vendorBankAccountInputSchema, {
+          accountHolderName: v.name,
+          bankName: 'Sample Bank',
+          ifsc: 'SMPL0000001',
+          accountNumber: '000012345678',
         }),
       );
     }

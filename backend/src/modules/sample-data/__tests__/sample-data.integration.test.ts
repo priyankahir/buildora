@@ -4,6 +4,7 @@ import type {
   DashboardSummaryDto,
   MyOrganizationDto,
   OrganizationContextDto,
+  VendorDto,
 } from '@buildora/shared';
 import { withTenant } from '../../../database/tenant.js';
 import {
@@ -87,6 +88,15 @@ describe.skipIf(!hasTestDatabase)('Try with sample data (Phase 6.6)', () => {
     expect(s.receivables?.overdueCount).toBeGreaterThanOrEqual(1);
     expect(s.crm?.openLeads).toBe(10);
     expect(s.crm?.myFollowUps.some((f) => f.overdue)).toBe(true);
+  });
+
+  it('includes suppliers and contractors, one with a bank account waiting for approval', async () => {
+    const vendors = data<VendorDto[]>(await tenantGet('/vendors?pageSize=100', sample.id));
+    expect(vendors).toHaveLength(5);
+    expect(vendors.filter((v) => v.isSupplier)).toHaveLength(3);
+    expect(vendors.filter((v) => v.isContractor)).toHaveLength(3);
+    expect(vendors.filter((v) => v.bankChangePending)).toHaveLength(1);
+    expect(data<VendorDto[]>(await tenantGet('/vendors', realOrgId))).toEqual([]);
   });
 
   it('keeps the books balanced and touches no other organization', async () => {

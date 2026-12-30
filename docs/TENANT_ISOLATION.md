@@ -50,6 +50,12 @@ Implementation map:
   in another organization the owner belongs to. Proof:
   `backend/src/modules/impersonation/__tests__/impersonation.integration.test.ts` (other-org
   member → 404; the session does not apply in a second organization).
+- Phase 7.1: `vendors` and `vendor_bank_accounts` use the standard policy and composite FKs (bank
+  accounts → vendor, requester and decider → `organization_members` of the same organization, so a
+  member of another organization can never approve). Vendors are organization-level; visibility by
+  kind is decided in `modules/vendors/vendor-access.ts` (`vendorVisibilityWhere` for lists,
+  `loadVendor` → 404). Proof: `backend/src/modules/vendors/__tests__/vendors.integration.test.ts` and
+  `vendor-bank.integration.test.ts` (other organization gets 404 on read, edit, bank entry and reveal).
 - Proof: `backend/src/database/__tests__/tenant-isolation.integration.test.ts` and
   `backend/src/modules/organizations/__tests__/organizations.integration.test.ts`
 

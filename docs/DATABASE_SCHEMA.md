@@ -488,7 +488,7 @@ permission), S = soft/archive, N = never deleted (reverse/cancel only).
 | Inventory | warehouses, item_categories, inventory_items, units_of_measure | ✓ | opt | – | ✓ | S | (org, sku) |
 | | stock_transactions, stock_balances, material_requests(+items), stock_transfers(+items) | ✓ | opt | value ✓ | ✓ | N | (warehouse, item) |
 | Construction | construction_activities, construction_milestones, work_orders, daily_site_reports, dsr_labour, dsr_materials, quality_inspections | ✓ | ✓ | WO ✓ | ✓ | S / N after approval | (project, code) |
-| Supporting | vendors, contractors, contractor_assignments | ✓ | opt | – | ✓ | S | (org, code), (org, gstin) |
+| Supporting | vendors (supplier and/or contractor, Phase 7.1), vendor_bank_accounts (four-eyes, history), contractor_assignments (later) | ✓ | – | – | ✓ | S (archived) / N (bank rows) | (org, vendor_code), (org, gstin) among active vendors, one ACTIVE + one PENDING account per vendor |
 | | employees, leave_types, leave_requests, attendance_records | ✓ | – | – | ✓ | S | (org, employee_code) |
 | | legal_approvals, compliance_items (RERA, NOC, expiry dates) | ✓ | ✓ | – | ✓ | S | – |
 | | tasks, comments | ✓ | opt | – | – | H | – |

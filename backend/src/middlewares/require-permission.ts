@@ -13,6 +13,8 @@ export type RouteGuard =
   | { kind: 'permission'; permissions: PermissionKey[] }
   /** Held organization-wide or in at least one project; the service checks the project. */
   | { kind: 'scoped-permission'; permissions: PermissionKey[] }
+  /** At least ONE of the keys, organization-wide; the service narrows to what it allows. */
+  | { kind: 'any-permission'; permissions: PermissionKey[] }
   /** At least ONE of the keys, organization-wide or in a project; the service narrows. */
   | { kind: 'scoped-any-permission'; permissions: PermissionKey[] }
   | { kind: 'any-member' };
@@ -43,6 +45,32 @@ export function requirePermission(
     next();
   };
   handler[ROUTE_GUARD] = { kind: 'permission', permissions: [...required] };
+  return handler;
+}
+
+/**
+ * Organization-wide, holding ANY ONE of the keys is enough — e.g. the vendor list needs
+ * `vendor.view` OR `contractor.view`. The service must then narrow the result to what
+ * the member may see (for vendors: `vendorVisibilityWhere` / `assertCanViewVendor`).
+ */
+export function requireAnyPermission(
+  ...anyOf: [PermissionKey, PermissionKey, ...PermissionKey[]]
+): RequestHandler {
+  const handler: GuardedHandler = (req, _res, next) => {
+    const tenant = getTenant(req);
+    if (!anyOf.some((key) => tenant.permissions.has(key))) {
+      req.log.info({ anyOf, memberId: tenant.memberId }, 'Permission denied');
+      void req.recordSecurityEvent?.({
+        type: 'PERMISSION_DENIED',
+        organizationId: tenant.organizationId,
+        userId: tenant.userId,
+        metadata: { missing: anyOf.join('|') },
+      });
+      throw new AppError(ErrorCode.FORBIDDEN, 'You do not have permission to do this.');
+    }
+    next();
+  };
+  handler[ROUTE_GUARD] = { kind: 'any-permission', permissions: [...anyOf] };
   return handler;
 }
 

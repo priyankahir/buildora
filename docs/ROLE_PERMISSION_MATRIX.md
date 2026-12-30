@@ -34,7 +34,7 @@ The permission cache is in-process and version-keyed (not Redis), see `TENANT_IS
 | Procurement | `procurement.request.view`, `procurement.request.create`, `procurement.request.approve`, `procurement.quotation.manage`, `procurement.po.view`, `procurement.po.create`, `procurement.po.approve`, `procurement.po.cancel`, `procurement.grn.create` |
 | Inventory | `inventory.view`, `inventory.item.manage`, `inventory.stock.issue`, `inventory.stock.transfer`, `inventory.stock.adjust`, `inventory.adjust.approve`, `inventory.warehouse.manage` |
 | Construction | `construction.view`, `construction.plan.manage`, `construction.work_order.manage`, `construction.dsr.create`, `construction.dsr.approve`, `construction.inspection.manage`, `construction.progress.update` |
-| Vendors | `vendor.view`, `vendor.manage`, `contractor.view`, `contractor.manage` |
+| Vendors | `vendor.view`, `vendor.manage`, `contractor.view`, `contractor.manage`, `vendor.bank.approve` (sensitive) |
 | HR | `hr.employee.view`, `hr.employee.manage`, `hr.leave.apply`, `hr.leave.approve`, `hr.attendance.manage` |
 | Legal | `legal.view`, `legal.manage` |
 | Documents | `document.view`, `document.upload`, `document.delete` |
@@ -74,6 +74,11 @@ Notes:
 - Read Only never gets export, KYC unmasked, or audit log access.
 - Segregation of duties default: the user who records a payment reversal or posts a manual journal
   cannot approve it (org setting, on by default for Finance Mgr/Accountant).
+- Vendor bank accounts (Phase 7.1): `vendor.bank.approve` (approve a new or changed account, view the
+  full number) is held by Owner, Admin and Finance Manager — not by Procurement Manager, who manages
+  vendors: whoever enters an account never approves it. Organizations that existed before Phase 7.1
+  got it on their Owner role only (migration `20261231090000_vendors_contractors`); give it to other
+  roles in Roles & Permissions.
 - The exact matrix lives as data in `packages/shared/roles.ts`. Test AC-01 generates route × role
   tests from it, so this document and the code are checked against each other.
 

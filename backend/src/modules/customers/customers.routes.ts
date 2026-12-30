@@ -5,81 +5,28 @@ import {
   customerListQuerySchema,
   customerUpdateSchema,
   duplicateQuerySchema,
-  ErrorCode,
   kycDecisionSchema,
   kycInputSchema,
   uuidString,
-  type ApiFieldError,
 } from '@buildora/shared';
 import { getTenant } from '../../middlewares/authenticate.js';
 import { requirePermission } from '../../middlewares/require-permission.js';
 import { validate, validated, type RequestSchemas } from '../../middlewares/validate.js';
-import { AppError } from '../../shared/errors/app-error.js';
+import { validateSensitive } from '../../middlewares/validate-sensitive.js';
 import type { CustomersService } from './customers.service.js';
 
 const customerParams = yup.object({ customerId: uuidString().required() });
 
 /**
- * Messages for identity-number fields that never contain what was submitted. Yup's
- * default type error prints the value ("… but the final value was: […]"), which would
- * send a PAN or Aadhaar number back in the 422 response.
+ * Messages for identity-number fields that never contain what was submitted (a PAN or
+ * Aadhaar number must not come back in a 422 response).
  */
-const SAFE_FIELD_MESSAGES: Record<string, string> = {
+const KYC_SAFE_MESSAGES: Record<string, string> = {
   pan: 'PAN has 5 letters, 4 digits and 1 letter (e.g. ABCPE1234F)',
   aadhaar: 'Aadhaar has 12 digits',
 };
 
-const invalid = (details: ApiFieldError[]) =>
-  new AppError(ErrorCode.VALIDATION_FAILED, 'Some fields are invalid.', { details });
-
-function safeIssue(issue: yup.ValidationError): ApiFieldError {
-  const field = issue.path ?? '';
-  const fixed = SAFE_FIELD_MESSAGES[field];
-  if (fixed) return { field, message: fixed };
-  // Any other type error would print its value too (e.g. a body that is not an object).
-  if (issue.type === 'typeError') {
-    return { field, message: field ? 'Invalid value' : 'Invalid request body' };
-  }
-  return { field, message: issue.message };
-}
-
-/**
- * validate() for KYC requests (identity numbers, free-text reason), with the same 422
- * envelope but hardened:
- * - a field sent as an array or object is refused up front: Yup's `trim()` would throw
- *   on it (a 500) and its type error would print the value;
- * - 422 details never contain a submitted value.
- */
-function validateKyc(schemas: RequestSchemas): RequestHandler {
-  const check = validate(schemas);
-  const bodyFields = Object.keys(schemas.body?.fields ?? {});
-  return async (req, res, next) => {
-    const body: unknown = req.body;
-    if (body !== undefined) {
-      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
-        throw invalid([{ field: '', message: 'Invalid request body' }]);
-      }
-      const nested = bodyFields.filter((field) => {
-        const value: unknown = (body as Record<string, unknown>)[field];
-        return typeof value === 'object' && value !== null;
-      });
-      if (nested.length > 0) {
-        throw invalid(
-          nested.map((field) => ({
-            field,
-            message: SAFE_FIELD_MESSAGES[field] ?? 'Invalid value',
-          })),
-        );
-      }
-    }
-    try {
-      await check(req, res, next);
-    } catch (err) {
-      if (!(err instanceof yup.ValidationError)) throw err;
-      throw invalid((err.inner.length > 0 ? err.inner : [err]).map(safeIssue));
-    }
-  };
-}
+const validateKyc = (schemas: RequestSchemas) => validateSensitive(schemas, KYC_SAFE_MESSAGES);
 
 /** Responses carry personal data (and, for reveal, a full PAN): never store them in caches. */
 const noStore: RequestHandler = (_req, res, next) => {

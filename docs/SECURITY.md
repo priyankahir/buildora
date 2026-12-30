@@ -118,6 +118,18 @@ Other rules:
   returns the full PAN and writes a `customer.kyc_revealed` audit record. Audit records of KYC changes
   carry only "changed: yes/no" flags and the status, never the numbers. Verifying or rejecting KYC needs
   `customer.edit` + `customer.kyc.view`.
+  **Vendor bank accounts (Phase 7.1):** where supplier payments will go, so a changed account is a
+  classic fraud route. A new or changed account is stored as a `PENDING` row and becomes the
+  account payments use only when someone **other than the person who entered it** approves it
+  (`vendor.bank.approve`, given to Finance Manager and Admin, deliberately not to Procurement
+  Manager who manages vendors). The four-eyes rule is enforced in the service and by a database
+  CHECK. The full number is stored only encrypted (AES-256-GCM, the same `KYC_ENCRYPTION_KEY`) next
+  to its last 4 digits, shown masked everywhere, and returned only by the audited
+  `POST /vendors/{id}/bank-accounts/{bankId}/reveal` (`vendor.bank.approve`, `no-store`; on screen
+  for 30 seconds, never cached). Account rows are history: a trigger refuses edits of the account
+  itself and backwards status changes, and the app role has no DELETE. Audit records name the bank,
+  IFSC and holder, never the number. Validation errors never repeat a submitted number
+  (`validateSensitive`, shared with KYC).
   **Personal data in the audit log (Phase 6.2 review):** for leads, customers and site-visit
   feedback the audit log records only THAT contact details (phone, email, date of birth, address,
   pincode, notes) changed — `"(previous value)"` / `"(new value)"` — never the values, so holders of

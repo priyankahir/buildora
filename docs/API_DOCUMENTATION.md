@@ -334,6 +334,32 @@ request except `DELETE /organization/impersonation` answers 403 `IMPERSONATION_R
 (otherwise `null`). Expired sessions, and sessions whose member was suspended or became an Owner,
 end on the next request (`EXPIRED` / `MEMBER_UNAVAILABLE`, system audit).
 
+### Added in Phase 7.1 (vendors & contractors)
+
+One list of businesses the organization pays: each vendor is a supplier, a contractor or both
+(`isSupplier`, `isContractor`). Vendors belong to the organization (no project). `vendor.*`
+permissions cover suppliers, `contractor.*` cover contractors: you see a vendor when you hold the
+view permission of at least one of its kinds, and you change it only when you hold the manage
+permission of **every** kind it has (before and after the change). Invisible vendors → 404. All
+routes are under `/organization` and answer `Cache-Control: no-store`.
+
+| Method & path | Permission | Notes |
+| --- | --- | --- |
+| `GET /vendors` | any of `vendor.view` / `contractor.view` | Newest first; `?q=&kind=SUPPLIER\|CONTRACTOR&bankPending=true&includeArchived=true&cursor=&pageSize≤100`. `q` matches name, code, registered name, GSTIN, contact person and trade. Each row carries the active bank account (masked) and `bankChangePending` |
+| `POST /vendors` | any of `vendor.manage` / `contractor.manage` (+ the one for each kind chosen) | 201 `VendorDto`; code `VEN-00001` (gapless). GSTIN and PAN are upper-cased and format-checked. One **active** vendor per GSTIN → 409 `CONFLICT` (the other vendor is named only if you may see it) |
+| `GET /vendors/{id}` | view of one of its kinds | `VendorDetailDto`: details + every bank account, newest first (masked) |
+| `PUT /vendors/{id}` | manage of every kind | Full replacement with `version` → 409 `VERSION_CONFLICT`. Archived → 422 `INVALID_STATE` |
+| `POST /vendors/{id}/archive` | manage of every kind | 204. Read-only afterwards, hidden from lists, GSTIN free again; a waiting bank change is withdrawn |
+| `POST /vendors/{id}/bank-accounts` | manage of every kind | Body `{ accountHolderName, bankName, branch?, ifsc, accountNumber }` (9–18 digits, spaces allowed). 201, status `PENDING`. One waiting change per vendor, and the active account cannot be entered again → 422 `INVALID_STATE`. Validation errors never repeat the number |
+| `POST /vendors/{id}/bank-accounts/{bankId}/decision` | `vendor.bank.approve` | Body `{ decision: APPROVE\|REJECT, reason (required to reject), version }`. **Someone other than the person who entered it** (403, also a database CHECK). Approving makes it `ACTIVE` and the previous one `REPLACED` |
+| `POST /vendors/{id}/bank-accounts/{bankId}/cancel` | manage of every kind | Body `{ version }`. Withdraws a waiting change (`CANCELLED`) |
+| `POST /vendors/{id}/bank-accounts/{bankId}/reveal` | `vendor.bank.approve` | `{ accountNumber }`, `no-store`; writes `vendor.bank_revealed` |
+
+Bank accounts are masked (`XXXXXX1234`) in every other response. Audit actions: `vendor.created`,
+`vendor.updated`, `vendor.archived`, `vendor.bank_change_requested`, `vendor.bank_change_approved`,
+`vendor.bank_change_rejected`, `vendor.bank_change_withdrawn`, `vendor.bank_revealed` (contact
+details redacted; account numbers never recorded).
+
 ## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |

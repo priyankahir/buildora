@@ -33,6 +33,7 @@ export const tenantKeys = {
   projects: (orgId: string) => ['org', orgId, 'projects'] as const,
   crm: (orgId: string) => ['org', orgId, 'crm'] as const,
   customers: (orgId: string) => ['org', orgId, 'customers'] as const,
+  vendors: (orgId: string) => ['org', orgId, 'vendors'] as const,
   bookings: (orgId: string) => ['org', orgId, 'bookings'] as const,
   paymentPlans: (orgId: string) => ['org', orgId, 'payment-plans'] as const,
   finance: (orgId: string) => ['org', orgId, 'finance'] as const,

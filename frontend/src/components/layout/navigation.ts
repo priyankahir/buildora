@@ -149,6 +149,7 @@ export const QUICK_CREATE_ACTIONS: QuickCreateAction[] = [
   { label: 'Lead', path: '/crm/leads/new', icon: UserRoundSearch, permission: 'crm.lead.create' },
   { label: 'Customer', path: '/customers/new', icon: Users, permission: 'customer.create' },
   { label: 'Unit hold', path: '/bookings/new', icon: Handshake, permission: 'booking.hold' },
+  { label: 'Vendor', path: '/vendors/new', icon: Truck, permission: 'vendor.manage' },
   {
     label: 'Payment',
     path: '/finance/payments/new',

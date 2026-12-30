@@ -113,6 +113,14 @@ export const AUDIT_ACTIONS = [
   'organization.sample_closed',
   'receipt.printed',
   'receipt.emailed',
+  'vendor.created',
+  'vendor.updated',
+  'vendor.archived',
+  'vendor.bank_change_requested',
+  'vendor.bank_change_approved',
+  'vendor.bank_change_rejected',
+  'vendor.bank_change_withdrawn',
+  'vendor.bank_revealed',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -136,6 +144,7 @@ export const AUDIT_ENTITY_TYPES = [
   'journal_entry',
   'invoice',
   'payment',
+  'vendor',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -220,6 +229,14 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'organization.sample_closed': 'Sample organization closed',
   'receipt.printed': 'Receipt downloaded',
   'receipt.emailed': 'Receipt emailed',
+  'vendor.created': 'Vendor created',
+  'vendor.updated': 'Vendor details updated',
+  'vendor.archived': 'Vendor archived',
+  'vendor.bank_change_requested': 'Vendor bank account change requested',
+  'vendor.bank_change_approved': 'Vendor bank account change approved',
+  'vendor.bank_change_rejected': 'Vendor bank account change rejected',
+  'vendor.bank_change_withdrawn': 'Vendor bank account change withdrawn',
+  'vendor.bank_revealed': 'Full vendor account number viewed',
 };
 
 export type AuditValue = string | number | boolean | null | string[];

@@ -166,6 +166,7 @@ export const SYSTEM_ROLE_TEMPLATES: readonly SystemRoleTemplate[] = [
       'inventory.view',
       'vendor.view',
       'contractor.view',
+      'vendor.bank.approve',
       'legal.view',
       'report.view',
       'report.export',
@@ -224,6 +225,8 @@ export const SYSTEM_ROLE_TEMPLATES: readonly SystemRoleTemplate[] = [
     key: 'PROCUREMENT_MANAGER',
     name: 'Procurement Manager',
     description: 'Runs purchasing: requests, quotations, purchase orders, vendors.',
+    // Bank account approvals stay with finance (segregation of duties): the people who
+    // manage vendors must not also approve where their money goes.
     permissions: unique(STAFF_BASICS, moduleKeys('procurement', 'vendors'), [
       'org.member.view',
       'project.view',
@@ -231,7 +234,7 @@ export const SYSTEM_ROLE_TEMPLATES: readonly SystemRoleTemplate[] = [
       'finance.expense.create',
       'inventory.view',
       'report.view',
-    ]),
+    ]).filter((k) => k !== 'vendor.bank.approve'),
   },
   {
     key: 'INVENTORY_MANAGER',

@@ -1,11 +1,27 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 slices 6.1–6.7 done: MVP release candidate.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–6 complete (MVP release candidate). Phase 7 in progress: slice 7.1 done.**
 
 Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
 (done)**, **6.3 bookings (done)**, **6.4 finance (done)**, **6.5 PDF documents (+ payment proof
 attachments) (done)**, **6.6 dashboard & sample data (done)**, **6.7 end-to-end tests & release
 candidate (done)**.
+
+Phase 7 (operations) is delivered in slices, purchasing first: **7.1 vendors & contractors
+(done)**, 7.2 inventory (items, warehouses, stock ledger), 7.3 approvals engine, 7.4 purchasing
+(request → quotation → purchase order → goods receipt), 7.5 vendor bills, vendor payments &
+expenses, 7.6 construction (milestones, work orders, daily site reports, inspections).
+
+Phase 7.1 results: one vendor list for suppliers and contractors (a firm can be both), with gapless
+codes, GSTIN/PAN checks, one active vendor per GSTIN, kind-based visibility (`vendor.*` for
+suppliers, `contractor.*` for contractors), archive, and bank accounts guarded by four-eyes
+approval: a new or changed account waits until someone other than the person who entered it approves
+it (new sensitive permission `vendor.bank.approve`: Owner, Admin, Finance Manager), the number is
+stored encrypted and shown masked, and the full number is shown only through an audited 30-second
+reveal. One additive migration (`20261231090000_vendors_contractors`: two tables, database CHECK for
+four-eyes, history trigger, Owner role of existing organizations gets the new permission). The
+sample organization now includes five vendors, one with a bank change waiting. Vendors & contractors
+screens (list, details, bank account card). 827 automated tests (backend 534, frontend 216, shared 70, end-to-end 7; the end-to-end suite was not rerun for this slice: vendors are not on the MVP path).
 
 Phase 6.7 results: Playwright end-to-end tests in a new `e2e/` workspace (`yarn e2e`), run
 against a real API (port 4100, `buildora_test`, real rate limits, emails as files) and a production

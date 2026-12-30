@@ -169,6 +169,9 @@ model OrganizationMember {
   receiptPrints       ReceiptPrint[]           @relation("ReceiptPrinter")
   impersonationsStarted ImpersonationSession[] @relation("ImpersonationActor")
   impersonatedIn        ImpersonationSession[] @relation("ImpersonationTarget")
+  vendorsCreated        Vendor[]               @relation("VendorCreator")
+  bankChangesRequested  VendorBankAccount[]    @relation("VendorBankRequester")
+  bankChangesDecided    VendorBankAccount[]    @relation("VendorBankDecider")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -1758,4 +1761,87 @@ model MfaChallenge {
 
   @@index([userId])
   @@map("mfa_challenges")
+}
+
+// ─── Vendors & contractors (Phase 7.1) ───────────────────────────────────────────
+
+/// A business the organization pays: a supplier, a contractor, or both.
+/// Archived, never deleted (purchase orders and bills will refer to it).
+model Vendor {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  /// VEN-00001, from document_sequences ('vendor').
+  vendorCode        String    @map("vendor_code") @db.VarChar(20)
+  name              String    @db.VarChar(150)
+  legalName         String?   @map("legal_name") @db.VarChar(200)
+  isSupplier        Boolean   @default(false) @map("is_supplier")
+  isContractor      Boolean   @default(false) @map("is_contractor")
+  category          String?   @db.VarChar(100)
+  gstin             String?   @db.Char(15)
+  pan               String?   @db.Char(10)
+  contactName       String?   @map("contact_name") @db.VarChar(100)
+  phone             String?   @db.VarChar(20)
+  email             String?   @db.VarChar(254)
+  addressLine       String?   @map("address_line") @db.VarChar(300)
+  city              String?   @db.VarChar(100)
+  state             String?   @db.VarChar(100)
+  pincode           String?   @db.VarChar(10)
+  paymentTermsDays  Int?      @map("payment_terms_days")
+  notes             String?   @db.VarChar(2000)
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdByMemberId String    @map("created_by_member_id") @db.Uuid
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy    OrganizationMember  @relation("VendorCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  bankAccounts VendorBankAccount[]
+
+  @@unique([organizationId, vendorCode])
+  @@unique([organizationId, id])
+  @@index([organizationId, archivedAt])
+  @@map("vendors")
+}
+
+enum BankAccountStatus {
+  /// Entered, waiting for a second person's approval. Payments may not use it.
+  PENDING
+  /// Approved: the account payments go to (at most one per vendor).
+  ACTIVE
+  REJECTED
+  /// Withdrawn before a decision.
+  CANCELLED
+  /// Was active until a newer account was approved.
+  REPLACED
+}
+
+/// Bank accounts of a vendor, kept as history: rows are never deleted and a change is a
+/// new row. The full number is stored only encrypted (AES-256-GCM, KYC_ENCRYPTION_KEY).
+model VendorBankAccount {
+  id                  String            @id @default(uuid(7)) @db.Uuid
+  organizationId      String            @map("organization_id") @db.Uuid
+  vendorId            String            @map("vendor_id") @db.Uuid
+  accountHolderName   String            @map("account_holder_name") @db.VarChar(150)
+  bankName            String            @map("bank_name") @db.VarChar(100)
+  branch              String?           @db.VarChar(100)
+  ifsc                String            @db.Char(11)
+  accountLast4        String            @map("account_last4") @db.Char(4)
+  accountEncrypted    String            @map("account_encrypted") @db.VarChar(200)
+  status              BankAccountStatus @default(PENDING)
+  requestedByMemberId String            @map("requested_by_member_id") @db.Uuid
+  requestedAt         DateTime          @default(now()) @map("requested_at") @db.Timestamptz(3)
+  decidedByMemberId   String?           @map("decided_by_member_id") @db.Uuid
+  decidedAt           DateTime?         @map("decided_at") @db.Timestamptz(3)
+  rejectionReason     String?           @map("rejection_reason") @db.VarChar(300)
+  version             Int               @default(1)
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  vendor      Vendor              @relation(fields: [organizationId, vendorId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy OrganizationMember  @relation("VendorBankRequester", fields: [organizationId, requestedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy   OrganizationMember? @relation("VendorBankDecider", fields: [organizationId, decidedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, vendorId])
+  @@map("vendor_bank_accounts")
 }

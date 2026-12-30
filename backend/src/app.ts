@@ -30,6 +30,8 @@ import { ledgerRoutes } from './modules/finance/ledger.routes.js';
 import { receivablesRoutes } from './modules/finance/receivables.routes.js';
 import { createCrmService } from './modules/crm/crm.service.js';
 import { customersRoutes } from './modules/customers/customers.routes.js';
+import { vendorsRoutes } from './modules/vendors/vendors.routes.js';
+import { createVendorsService } from './modules/vendors/vendors.service.js';
 import { createCustomersService } from './modules/customers/customers.service.js';
 import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { createDashboardService } from './modules/dashboard/dashboard.service.js';
@@ -177,6 +179,14 @@ export function createApp(deps: AppDependencies): Express {
     '/customers',
     customersRoutes(
       createCustomersService({ prisma, kycBox: createSecretBox(config.kyc.encryptionKey) }),
+    ),
+  );
+  // Vendor bank account numbers are sensitive identifiers like PAN: same key.
+  registry.mount(
+    tenant,
+    '/vendors',
+    vendorsRoutes(
+      createVendorsService({ prisma, bankBox: createSecretBox(config.kyc.encryptionKey) }),
     ),
   );
   registry.mount(tenant, '/payment-plans', paymentPlansRoutes(createPaymentPlansService(prisma)));

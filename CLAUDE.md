@@ -5,9 +5,18 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 
 ## Current phase
 
-Phase 0 approved (2026-12-25). **Phases 1–5 complete; Phase 6 slices 6.1–6.7 done (projects &
-inventory, customers & CRM, bookings, finance, PDF documents, dashboard & sample data, end-to-end
-tests): MVP release candidate.** Next: Phase 7 (operations) once approved.
+Phase 0 approved (2026-12-25). **Phases 1–6 complete (MVP release candidate). Phase 7 (operations)
+in progress, purchasing first: 7.1 vendors & contractors done;** next 7.2 inventory, then 7.3
+approvals engine, 7.4 purchasing (PR → PO → GRN), 7.5 payables & expenses, 7.6 construction.
+
+Vendor patterns (Phase 7.1, `modules/vendors`):
+- One `vendors` list; `isSupplier` → `vendor.*`, `isContractor` → `contractor.*`. See = view of ANY
+  kind (`vendorVisibilityWhere`, `loadVendor` → 404); change = manage of EVERY kind before and after
+  (`assertCanManageVendor`). Routes use `requireAnyPermission` (org-wide any-of); later modules that
+  pick a vendor (POs, work orders) must check the kind they need.
+- Payments to vendors may only use the `ACTIVE` bank account. Bank rows are history (trigger): a
+  change is a new PENDING row, approved by someone other than the requester (`vendor.bank.approve`).
+- Requests carrying identity or bank numbers use `validateSensitive` (422s never echo values).
 
 End-to-end tests (Phase 6.7, `e2e/` workspace, Playwright):
 - `yarn e2e` (or `E2E_SKIP_BUILD=1 npx playwright test` in `e2e/` while iterating): API on 4100 with

@@ -228,6 +228,12 @@ flowchart LR
   tolerance %. Posting a GRN writes stock transactions and updates balances **in the same transaction**.
 - **Three-way match** (PO ↔ GRN ↔ vendor bill) on quantity and rate; mismatches need approval.
 - Vendor payment allocation mirrors customer payment allocation (idempotent, locked, audited).
+- **Vendors & contractors (Phase 7.1).** One list: each vendor is a supplier, a contractor or both.
+  Archived, never deleted. **Bank account:** someone who manages the vendor enters it → it waits
+  (`PENDING`) → someone else with `vendor.bank.approve` checks it against a cancelled cheque or bank
+  letter and approves (`ACTIVE`, the previous account becomes `REPLACED`) or rejects it with a
+  reason; the person who entered it may withdraw it while it waits. Vendor payments (7.5) may only go
+  to the `ACTIVE` account.
 
 ## 5. Inventory
 

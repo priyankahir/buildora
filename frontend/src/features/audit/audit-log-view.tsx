@@ -48,6 +48,7 @@ const ENTITY_LABELS: Record<AuditEntityType, string> = {
   journal_entry: 'Journal entry',
   invoice: 'Demand',
   payment: 'Payment',
+  vendor: 'Vendor',
 };
 
 const FIELD_LABELS: Record<string, string> = {

@@ -159,6 +159,11 @@ export const PERMISSIONS = {
   'vendor.manage': p('vendors', 'Manage vendors'),
   'contractor.view': p('vendors', 'View contractors'),
   'contractor.manage': p('vendors', 'Manage contractors'),
+  'vendor.bank.approve': p(
+    'vendors',
+    'Approve vendor bank account changes and view full account numbers',
+    true,
+  ),
 
   // HR
   'hr.employee.view': p('hr', 'View employees'),
