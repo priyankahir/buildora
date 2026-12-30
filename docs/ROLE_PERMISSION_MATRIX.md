@@ -74,6 +74,10 @@ Notes:
 - Read Only never gets export, KYC unmasked, or audit log access.
 - Segregation of duties default: the user who records a payment reversal or posts a manual journal
   cannot approve it (org setting, on by default for Finance Mgr/Accountant).
+- Stock (Phase 7.2): all `inventory.*` permissions are organization-wide. Inventory Manager has all
+  of them (including `inventory.adjust.approve`, but never for their own request: a second person is
+  needed); Construction Manager may issue and return; Project Manager, Finance Manager, Accountant
+  and Procurement Manager view. No new permissions and no role changes in this slice.
 - Vendor bank accounts (Phase 7.1): `vendor.bank.approve` (approve a new or changed account, view the
   full number) is held by Owner, Admin and Finance Manager — not by Procurement Manager, who manages
   vendors: whoever enters an account never approves it. Organizations that existed before Phase 7.1

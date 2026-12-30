@@ -50,6 +50,13 @@ Implementation map:
   in another organization the owner belongs to. Proof:
   `backend/src/modules/impersonation/__tests__/impersonation.integration.test.ts` (other-org
   member → 404; the session does not apply in a second organization).
+- Phase 7.2: `inventory_items`, `warehouses`, `stock_documents`, `stock_document_lines`,
+  `stock_transactions` and `stock_balances` use the standard policy and composite FKs (every
+  warehouse, item, project, document, line and member reference is `(organization_id, id)`, so a
+  movement can never point at another organization's store, item or project). Stock is
+  organization-level (`inventory.*` permissions). Proof:
+  `backend/src/modules/stock/__tests__/stock.integration.test.ts` (the other organization lists
+  nothing, gets 404 on documents and items, and 422 when it sends this organization's ids).
 - Phase 7.1: `vendors` and `vendor_bank_accounts` use the standard policy and composite FKs (bank
   accounts → vendor, requester and decider → `organization_members` of the same organization, so a
   member of another organization can never approve). Vendors are organization-level; visibility by

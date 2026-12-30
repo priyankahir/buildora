@@ -43,6 +43,10 @@ function decimalString(integerDigits: number, scale: number, label: string) {
 
 /** Money: up to 9,999,999,999,999,999.99 (NUMERIC(18,2)). */
 export const moneyString = () => decimalString(16, 2, 'an amount');
+/** Stock quantities: NUMERIC(18,3). */
+export const quantityString = () => decimalString(15, 3, 'a quantity');
+/** Unit costs: NUMERIC(18,4) (rates per kg or bag often need paise fractions). */
+export const unitCostString = () => decimalString(14, 4, 'a rate');
 /** Areas: NUMERIC(12,3). */
 export const areaString = () => decimalString(9, 3, 'an area');
 /** Percentages such as GST rates: NUMERIC(5,2), 0–100. */

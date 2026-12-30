@@ -172,6 +172,11 @@ model OrganizationMember {
   vendorsCreated        Vendor[]               @relation("VendorCreator")
   bankChangesRequested  VendorBankAccount[]    @relation("VendorBankRequester")
   bankChangesDecided    VendorBankAccount[]    @relation("VendorBankDecider")
+  inventoryItemsCreated InventoryItem[]        @relation("InventoryItemCreator")
+  warehousesCreated     Warehouse[]            @relation("WarehouseCreator")
+  stockDocsRequested    StockDocument[]        @relation("StockDocRequester")
+  stockDocsDecided      StockDocument[]        @relation("StockDocDecider")
+  stockTransactions     StockTransaction[]     @relation("StockTxnActor")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -299,6 +304,9 @@ model Project {
   journalLines JournalEntryLine[]
   invoices     Invoice[]
   payments     Payment[]
+  warehouses   Warehouse[]
+  stockDocuments StockDocument[]
+  stockTransactions StockTransaction[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -1844,4 +1852,203 @@ model VendorBankAccount {
   @@unique([organizationId, id])
   @@index([organizationId, vendorId])
   @@map("vendor_bank_accounts")
+}
+
+// ─── Materials inventory (Phase 7.2) ─────────────────────────────────────────────
+
+/// A material the organization stocks (cement, TMT steel, tiles …). Archived, never deleted.
+model InventoryItem {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  /// ITM-00001, from document_sequences ('inventory_item').
+  itemCode          String    @map("item_code") @db.VarChar(20)
+  name              String    @db.VarChar(150)
+  category          String?   @db.VarChar(100)
+  /// One of STOCK_UNITS (packages/shared/src/stock.ts); fixed once stock has moved.
+  unit              String    @db.VarChar(10)
+  reorderLevel      Decimal?  @map("reorder_level") @db.Decimal(18, 3)
+  description       String?   @db.VarChar(500)
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdByMemberId String    @map("created_by_member_id") @db.Uuid
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  createdBy    OrganizationMember  @relation("InventoryItemCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  balances     StockBalance[]
+  lines        StockDocumentLine[]
+  transactions StockTransaction[]
+
+  @@unique([organizationId, itemCode])
+  @@unique([organizationId, id])
+  @@index([organizationId, archivedAt])
+  @@map("inventory_items")
+}
+
+/// A store: central (no project) or a site store of one project.
+model Warehouse {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  organizationId    String    @map("organization_id") @db.Uuid
+  code              String    @db.VarChar(20)
+  name              String    @db.VarChar(100)
+  projectId         String?   @map("project_id") @db.Uuid
+  address           String?   @db.VarChar(300)
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdByMemberId String    @map("created_by_member_id") @db.Uuid
+  version           Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  project        Project?           @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy      OrganizationMember @relation("WarehouseCreator", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  balances       StockBalance[]
+  documentsFrom  StockDocument[]    @relation("StockDocWarehouse")
+  documentsTo    StockDocument[]    @relation("StockDocToWarehouse")
+  transactions   StockTransaction[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, id])
+  @@map("warehouses")
+}
+
+enum StockDocumentType {
+  ISSUE
+  RETURN
+  TRANSFER
+  ADJUSTMENT
+  RECEIPT
+}
+
+enum StockDocumentStatus {
+  /// Adjustments only: waiting for someone other than the requester.
+  PENDING_APPROVAL
+  /// Stock moved (ledger rows written).
+  POSTED
+  REJECTED
+  /// Withdrawn before a decision.
+  CANCELLED
+}
+
+/// One stock movement (header). Posted documents are immutable (trigger); a mistake is
+/// corrected by another document (a return, a transfer back, an adjustment).
+model StockDocument {
+  id                  String              @id @default(uuid(7)) @db.Uuid
+  organizationId      String              @map("organization_id") @db.Uuid
+  /// ISS-00001 / RET- / TRF- / ADJ- (GRN- in 7.4), gapless per type.
+  documentNumber      String              @map("document_number") @db.VarChar(20)
+  type                StockDocumentType
+  status              StockDocumentStatus
+  documentDate        DateTime            @map("document_date") @db.Date
+  warehouseId         String              @map("warehouse_id") @db.Uuid
+  toWarehouseId       String?             @map("to_warehouse_id") @db.Uuid
+  projectId           String?             @map("project_id") @db.Uuid
+  /// Adjustments: OPENING_STOCK, PHYSICAL_COUNT, DAMAGE, OTHER.
+  reason              String?             @db.VarChar(20)
+  notes               String?             @db.VarChar(500)
+  totalValue          Decimal?            @map("total_value") @db.Decimal(18, 2)
+  requestedByMemberId String              @map("requested_by_member_id") @db.Uuid
+  decidedByMemberId   String?             @map("decided_by_member_id") @db.Uuid
+  decidedAt           DateTime?           @map("decided_at") @db.Timestamptz(3)
+  rejectionReason     String?             @map("rejection_reason") @db.VarChar(300)
+  postedAt            DateTime?           @map("posted_at") @db.Timestamptz(3)
+  version             Int                 @default(1)
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  warehouse    Warehouse           @relation("StockDocWarehouse", fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  toWarehouse  Warehouse?          @relation("StockDocToWarehouse", fields: [organizationId, toWarehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project      Project?            @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  requestedBy  OrganizationMember  @relation("StockDocRequester", fields: [organizationId, requestedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  decidedBy    OrganizationMember? @relation("StockDocDecider", fields: [organizationId, decidedByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  lines        StockDocumentLine[]
+  transactions StockTransaction[]
+
+  @@unique([organizationId, documentNumber])
+  @@unique([organizationId, id])
+  @@index([organizationId, type, status])
+  @@index([organizationId, projectId])
+  @@map("stock_documents")
+}
+
+model StockDocumentLine {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  documentId     String   @map("document_id") @db.Uuid
+  lineNo         Int      @map("line_no")
+  itemId         String   @map("item_id") @db.Uuid
+  /// Always positive; `direction` says in or out (adjustments; others follow the type).
+  quantity       Decimal  @db.Decimal(18, 3)
+  direction      String   @db.VarChar(3)
+  /// Rate entered (adjustment IN) or the average cost used when posted.
+  unitCost       Decimal? @map("unit_cost") @db.Decimal(18, 4)
+  value          Decimal? @db.Decimal(18, 2)
+
+  document     StockDocument      @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  item         InventoryItem      @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  transactions StockTransaction[]
+
+  @@unique([organizationId, documentId, lineNo])
+  @@unique([organizationId, id])
+  @@map("stock_document_lines")
+}
+
+enum StockTransactionType {
+  RECEIPT
+  ISSUE
+  RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUSTMENT
+}
+
+/// The stock ledger: append-only (trigger + no UPDATE/DELETE privilege). Balances are a
+/// cache of it and can always be rebuilt.
+model StockTransaction {
+  id                String               @id @default(uuid(7)) @db.Uuid
+  organizationId    String               @map("organization_id") @db.Uuid
+  warehouseId       String               @map("warehouse_id") @db.Uuid
+  itemId            String               @map("item_id") @db.Uuid
+  documentId        String               @map("document_id") @db.Uuid
+  lineId            String               @map("line_id") @db.Uuid
+  type              StockTransactionType
+  /// Signed: positive in, negative out.
+  quantity          Decimal              @db.Decimal(18, 3)
+  unitCost          Decimal              @map("unit_cost") @db.Decimal(18, 4)
+  /// Signed like the quantity.
+  value             Decimal              @db.Decimal(18, 2)
+  balanceAfter      Decimal              @map("balance_after") @db.Decimal(18, 3)
+  projectId         String?              @map("project_id") @db.Uuid
+  createdByMemberId String               @map("created_by_member_id") @db.Uuid
+  createdAt         DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  warehouse Warehouse          @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  item      InventoryItem      @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  document  StockDocument      @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  line      StockDocumentLine  @relation(fields: [organizationId, lineId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  project   Project?           @relation(fields: [organizationId, projectId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  createdBy OrganizationMember @relation("StockTxnActor", fields: [organizationId, createdByMemberId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, warehouseId, itemId, createdAt])
+  @@index([organizationId, itemId, createdAt])
+  @@index([organizationId, projectId, itemId])
+  @@map("stock_transactions")
+}
+
+/// Current stock per warehouse and item, updated under a row lock in the same transaction
+/// as the ledger rows. Never negative.
+model StockBalance {
+  organizationId String   @map("organization_id") @db.Uuid
+  warehouseId    String   @map("warehouse_id") @db.Uuid
+  itemId         String   @map("item_id") @db.Uuid
+  quantity       Decimal  @default(0) @db.Decimal(18, 3)
+  value          Decimal  @default(0) @db.Decimal(18, 2)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  warehouse Warehouse     @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+  item      InventoryItem @relation(fields: [organizationId, itemId], references: [organizationId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@id([organizationId, warehouseId, itemId])
+  @@index([organizationId, itemId])
+  @@map("stock_balances")
 }

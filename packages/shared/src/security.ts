@@ -121,6 +121,19 @@ export const AUDIT_ACTIONS = [
   'vendor.bank_change_rejected',
   'vendor.bank_change_withdrawn',
   'vendor.bank_revealed',
+  'inventory_item.created',
+  'inventory_item.updated',
+  'inventory_item.archived',
+  'warehouse.created',
+  'warehouse.updated',
+  'warehouse.archived',
+  'stock.issued',
+  'stock.returned',
+  'stock.transferred',
+  'stock.adjustment_requested',
+  'stock.adjustment_approved',
+  'stock.adjustment_rejected',
+  'stock.adjustment_withdrawn',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -145,6 +158,9 @@ export const AUDIT_ENTITY_TYPES = [
   'invoice',
   'payment',
   'vendor',
+  'inventory_item',
+  'warehouse',
+  'stock_document',
 ] as const;
 export type AuditEntityType = (typeof AUDIT_ENTITY_TYPES)[number];
 
@@ -237,6 +253,19 @@ export const AUDIT_ACTION_LABELS: Record<AuditAction, string> = {
   'vendor.bank_change_rejected': 'Vendor bank account change rejected',
   'vendor.bank_change_withdrawn': 'Vendor bank account change withdrawn',
   'vendor.bank_revealed': 'Full vendor account number viewed',
+  'inventory_item.created': 'Inventory item created',
+  'inventory_item.updated': 'Inventory item updated',
+  'inventory_item.archived': 'Inventory item archived',
+  'warehouse.created': 'Warehouse created',
+  'warehouse.updated': 'Warehouse updated',
+  'warehouse.archived': 'Warehouse archived',
+  'stock.issued': 'Stock issued to site',
+  'stock.returned': 'Stock returned from site',
+  'stock.transferred': 'Stock transferred',
+  'stock.adjustment_requested': 'Stock adjustment requested',
+  'stock.adjustment_approved': 'Stock adjustment approved',
+  'stock.adjustment_rejected': 'Stock adjustment rejected',
+  'stock.adjustment_withdrawn': 'Stock adjustment withdrawn',
 };
 
 export type AuditValue = string | number | boolean | null | string[];

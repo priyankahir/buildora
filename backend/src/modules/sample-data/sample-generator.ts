@@ -11,9 +11,13 @@ import {
   paymentPlanInputSchema,
   paymentRecordSchema,
   projectInputSchema,
+  inventoryItemInputSchema,
+  stockAdjustmentSchema,
   vendorBankAccountInputSchema,
+  warehouseInputSchema,
   vendorInputSchema,
   type BookingDto,
+  type InventoryItemDto,
   type CustomerDto,
 } from '@buildora/shared';
 import type { AnyObjectSchema, InferType } from 'yup';
@@ -30,6 +34,7 @@ import { createLeadsService } from '../crm/leads.service.js';
 import { createCustomersService } from '../customers/customers.service.js';
 import { localDay } from '../dashboard/dashboard.service.js';
 import { createInvoicesService } from '../finance/invoices.service.js';
+import { createStockService } from '../stock/stock.service.js';
 import { createVendorsService } from '../vendors/vendors.service.js';
 import { createPaymentsService } from '../finance/payments.service.js';
 import { createInventoryService } from '../inventory/inventory.service.js';
@@ -156,6 +161,45 @@ const SALES: [number, number, 'A' | 'B', 'paid' | 'part' | 'unpaid'][] = [
   [1, 20, 'B', 'paid'],
   [0, 3, 'A', 'paid'],
 ];
+
+/** Common site materials with an opening quantity and rate (fictional figures). */
+const MATERIALS = [
+  {
+    item: { name: 'Cement OPC 53 grade', category: 'Cement', unit: 'BAG', reorderLevel: '200' },
+    opening: '850',
+    rate: '395',
+  },
+  {
+    item: { name: 'TMT bar Fe500D 12 mm', category: 'Steel', unit: 'TONNE', reorderLevel: '5' },
+    opening: '18.5',
+    rate: '58500',
+  },
+  {
+    item: { name: 'River sand', category: 'Aggregates', unit: 'CFT', reorderLevel: '1000' },
+    opening: '4200',
+    rate: '62',
+  },
+  {
+    item: { name: 'Aggregate 20 mm', category: 'Aggregates', unit: 'CFT', reorderLevel: '1000' },
+    opening: '3600',
+    rate: '48',
+  },
+  {
+    item: { name: 'AAC block 600x200x150', category: 'Masonry', unit: 'NOS', reorderLevel: '2000' },
+    opening: '9500',
+    rate: '54',
+  },
+  {
+    item: {
+      name: 'Vitrified tile 600x600',
+      category: 'Finishes',
+      unit: 'BOX',
+      reorderLevel: '100',
+    },
+    opening: '340',
+    rate: '620',
+  },
+] as const;
 
 export interface SampleGeneratorDeps {
   prisma: PrismaClient;
@@ -415,6 +459,42 @@ export async function generateSampleData(deps: SampleGeneratorDeps, ctx: TenantC
       );
     }
   }
+
+  // ── Materials inventory ───────────────────────────────────────────────────────
+  const stock = createStockService(prisma);
+  const central = await stock.createWarehouse(
+    ctx,
+    input(warehouseInputSchema, { code: 'CENTRAL', name: 'Central store', address: 'Naroda GIDC' }),
+  );
+  await stock.createWarehouse(
+    ctx,
+    input(warehouseInputSchema, {
+      code: 'GM-SITE',
+      name: 'Green Meadows site store',
+      projectId: project.id,
+    }),
+  );
+  const items: InventoryItemDto[] = [];
+  for (const item of MATERIALS) {
+    items.push(await stock.createItem(ctx, input(inventoryItemInputSchema, item.item)));
+  }
+  // Opening stock waits for approval by someone other than the owner who entered it
+  // (four-eyes), so the sample shows how adjustments are guarded.
+  await stock.requestAdjustment(
+    ctx,
+    input(stockAdjustmentSchema, {
+      warehouseId: central.id,
+      reason: 'OPENING_STOCK',
+      documentDate: today,
+      notes: 'Stock counted at the central store',
+      lines: MATERIALS.map((m, i) => ({
+        itemId: items[i]?.id,
+        quantity: m.opening,
+        direction: 'IN',
+        unitCost: m.rate,
+      })),
+    }),
+  );
 
   return { projectId: project.id };
 }

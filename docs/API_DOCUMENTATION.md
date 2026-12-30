@@ -360,6 +360,43 @@ Bank accounts are masked (`XXXXXX1234`) in every other response. Audit actions: 
 `vendor.bank_change_rejected`, `vendor.bank_change_withdrawn`, `vendor.bank_revealed` (contact
 details redacted; account numbers never recorded).
 
+### Added in Phase 7.2 (materials inventory)
+
+Items, warehouses and a stock ledger, under `/organization/stock`. Every permission is
+organization-wide; `inventory.view` reads everything. Quantities are strings with 3 decimals, rates 4,
+money 2. Valuation: weighted average cost per warehouse.
+
+| Method & path | Permission | Notes |
+| --- | --- | --- |
+| `GET /stock/items` | `inventory.view` | Newest first; `?q=&lowStock=true&includeArchived=true&cursor=&pageSize≤100`. Each item carries `totalQuantity`, `totalValue` (all warehouses) and `lowStock` (total ≤ reorder level) |
+| `POST /stock/items` | `inventory.item.manage` | Body `{ name, unit, category?, reorderLevel?, description? }`; 201, code `ITM-00001` (gapless). One active item per name (case ignored) → 409 `CONFLICT` on `name` |
+| `GET /stock/items/{id}` | `inventory.view` | `InventoryItemDto` |
+| `PUT /stock/items/{id}` | `inventory.item.manage` | Full replacement with `version`. The unit cannot change once stock has moved → 422 on `unit` |
+| `POST /stock/items/{id}/archive` | `inventory.item.manage` | 204. Only with no stock anywhere and no adjustment waiting → else 422 `INVALID_STATE` |
+| `GET /stock/warehouses` | `inventory.view` | All warehouses with `stockValue`; `?includeArchived=true` |
+| `POST /stock/warehouses` | `inventory.warehouse.manage` | Body `{ code, name, projectId?, address? }`. `code` is upper-cased, unique per organization (409). With `projectId` it is a **site store** that issues only to that project |
+| `PUT /stock/warehouses/{id}` | `inventory.warehouse.manage` | With `version`; the project changes only while the store is empty |
+| `POST /stock/warehouses/{id}/archive` | `inventory.warehouse.manage` | 204. Only when empty and no adjustment waiting |
+| `GET /stock/balances` | `inventory.view` | `?warehouseId=&q=&includeEmpty=true`: quantity, value and average cost per (warehouse, item); at most 1,000 rows |
+| `GET /stock/ledger` | `inventory.view` | `?itemId=(required)&warehouseId=&cursor=&pageSize≤100`: every movement of the item, newest first, signed quantity/value and the warehouse balance after it |
+| `GET /stock/consumption` | `inventory.view` | `?projectId=`: issued, returned and net quantity and net value per item |
+| `GET /stock/documents` | `inventory.view` | Movements, newest first; `?type=&status=&warehouseId=(from or to)&projectId=&cursor=&pageSize` |
+| `GET /stock/documents/{id}` | `inventory.view` | With lines and the value each line moved |
+| `POST /stock/issues` | `inventory.stock.issue` | `{ warehouseId, projectId, documentDate, notes?, lines: [{ itemId, quantity }] }` (1–50 lines, each item once). Posted at once, `ISS-00001` |
+| `POST /stock/returns` | `inventory.stock.issue` | Same body. At most what the project received from that warehouse, net of earlier returns; valued at what the project was charged. `RET-00001` |
+| `POST /stock/transfers` | `inventory.stock.transfer` | `{ warehouseId, toWarehouseId, documentDate, notes?, lines }`. Out and in together at the same value. `TRF-00001` |
+| `POST /stock/adjustments` | `inventory.stock.adjust` | `{ warehouseId, reason: OPENING_STOCK\|PHYSICAL_COUNT\|DAMAGE\|OTHER, documentDate, notes (required for OTHER), lines: [{ itemId, quantity, direction: IN\|OUT, unitCost (IN only) }] }`. Waits (`PENDING_APPROVAL`), stock unchanged. `ADJ-00001` |
+| `POST /stock/documents/{id}/decision` | `inventory.adjust.approve` | `{ decision: APPROVE\|REJECT, reason (to reject), version }`. **Someone other than the requester** (403, also a database CHECK). Approving posts it: IN at the entered rate, OUT at the current average cost |
+| `POST /stock/documents/{id}/withdraw` | `inventory.stock.adjust` | `{ version }`; only the requester, only while waiting |
+
+Rules for every movement: active warehouses, items and project of this organization (422 with the
+field); the date is not in the future (organization time zone); stock never goes negative → 409
+**`INSUFFICIENT_STOCK`** (new error code) with the line (`lines[0].quantity`) and nothing written;
+document numbers stay gapless after a failure. Posted documents and ledger rows never change: a
+mistake is corrected with a return, a transfer back or an adjustment. Audit actions:
+`inventory_item.created|updated|archived`, `warehouse.created|updated|archived`, `stock.issued`,
+`stock.returned`, `stock.transferred`, `stock.adjustment_requested|approved|rejected|withdrawn`.
+
 ## 7. Planned resource map
 
 | Area | Endpoints (illustrative) |
@@ -376,7 +413,7 @@ details redacted; account numbers never recorded).
 | Bookings | `/bookings` (POST = hold), `/bookings/{id}/confirm`, `/cancel`, `/transfer`, `/agreement`, `/payment-plans`, `/bookings/{id}/schedule` |
 | Finance | `/invoices`, `/invoices/{id}/issue`, `/payments`, `/payments/{id}/allocations`, `/payments/{id}/reverse`, `/receipts`, `/expenses`, `/expense-categories`, `/accounts`, `/journal-entries`, `/fiscal-years`, `/vendor-bills`, `/vendor-payments` |
 | Procurement | `/purchase-requests`, `/vendor-quotations`, `/purchase-orders`, `/goods-receipts` |
-| Inventory | `/warehouses`, `/inventory-items`, `/stock` (balances), `/stock-transactions`, `/material-requests`, `/stock-transfers`, `/stock-adjustments` |
+| Inventory | Built in 7.2 under `/stock` (see above); later: `/material-requests` |
 | Construction | `/construction/milestones`, `/construction/activities`, `/work-orders`, `/daily-site-reports`, `/quality-inspections` |
 | Vendors | `/vendors`, `/contractors`, `/contractors/{id}/assignments` |
 | HR | `/employees`, `/departments`, `/designations`, `/leave-requests`, `/attendance` |

@@ -485,8 +485,10 @@ permission), S = soft/archive, N = never deleted (reverse/cancel only).
 | | vendor_bills, vendor_payments, vendor_payment_allocations | ✓ | opt | ✓ | ✓ | N | (org, number) |
 | | document_sequences | ✓ | – | – | – | N | PK |
 | Procurement | purchase_requests(+items), vendor_quotations(+items), purchase_orders(+items), goods_receipt_notes(+items) | ✓ | ✓ | PO/GRN ✓ | ✓ | N after approval | (org, number) |
-| Inventory | warehouses, item_categories, inventory_items, units_of_measure | ✓ | opt | – | ✓ | S | (org, sku) |
-| | stock_transactions, stock_balances, material_requests(+items), stock_transfers(+items) | ✓ | opt | value ✓ | ✓ | N | (warehouse, item) |
+| Inventory | warehouses (central or site store of one project), inventory_items (unit, reorder level; Phase 7.2) | ✓ | opt | – | ✓ | S (archived) | (org, code), (org, item_code), lower(name) among active items |
+| | stock_documents (+ stock_document_lines): issue, return, transfer, adjustment (four-eyes), receipt (7.4) | ✓ | opt | value ✓ | ✓ | N once decided (trigger) | (org, document_number) |
+| | stock_transactions (append-only ledger), stock_balances (cache, never negative) | ✓ | opt | value ✓ | ✓ / – | N (trigger, no UPDATE/DELETE) | PK (org, warehouse, item) on balances |
+| | material_requests(+items) (later) | ✓ | ✓ | – | ✓ | N | (org, number) |
 | Construction | construction_activities, construction_milestones, work_orders, daily_site_reports, dsr_labour, dsr_materials, quality_inspections | ✓ | ✓ | WO ✓ | ✓ | S / N after approval | (project, code) |
 | Supporting | vendors (supplier and/or contractor, Phase 7.1), vendor_bank_accounts (four-eyes, history), contractor_assignments (later) | ✓ | – | – | ✓ | S (archived) / N (bank rows) | (org, vendor_code), (org, gstin) among active vendors, one ACTIVE + one PENDING account per vendor |
 | | employees, leave_types, leave_requests, attendance_records | ✓ | – | – | ✓ | S | (org, employee_code) |

@@ -4,7 +4,9 @@ import type {
   DashboardSummaryDto,
   MyOrganizationDto,
   OrganizationContextDto,
+  StockDocumentDto,
   VendorDto,
+  WarehouseDto,
 } from '@buildora/shared';
 import { withTenant } from '../../../database/tenant.js';
 import {
@@ -97,6 +99,15 @@ describe.skipIf(!hasTestDatabase)('Try with sample data (Phase 6.6)', () => {
     expect(vendors.filter((v) => v.isContractor)).toHaveLength(3);
     expect(vendors.filter((v) => v.bankChangePending)).toHaveLength(1);
     expect(data<VendorDto[]>(await tenantGet('/vendors', realOrgId))).toEqual([]);
+  });
+
+  it('includes stores, materials and opening stock waiting for approval', async () => {
+    const stores = data<WarehouseDto[]>(await tenantGet('/stock/warehouses', sample.id));
+    expect(stores.map((w) => w.code)).toEqual(['CENTRAL', 'GM-SITE']);
+    const docs = data<StockDocumentDto[]>(await tenantGet('/stock/documents', sample.id));
+    expect(docs).toHaveLength(1);
+    expect(docs[0]).toMatchObject({ type: 'ADJUSTMENT', status: 'PENDING_APPROVAL', lineCount: 6 });
+    expect(data<StockDocumentDto[]>(await tenantGet('/stock/documents', realOrgId))).toEqual([]);
   });
 
   it('keeps the books balanced and touches no other organization', async () => {

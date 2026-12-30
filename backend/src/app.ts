@@ -30,6 +30,8 @@ import { ledgerRoutes } from './modules/finance/ledger.routes.js';
 import { receivablesRoutes } from './modules/finance/receivables.routes.js';
 import { createCrmService } from './modules/crm/crm.service.js';
 import { customersRoutes } from './modules/customers/customers.routes.js';
+import { stockRoutes } from './modules/stock/stock.routes.js';
+import { createStockService } from './modules/stock/stock.service.js';
 import { vendorsRoutes } from './modules/vendors/vendors.routes.js';
 import { createVendorsService } from './modules/vendors/vendors.service.js';
 import { createCustomersService } from './modules/customers/customers.service.js';
@@ -189,6 +191,7 @@ export function createApp(deps: AppDependencies): Express {
       createVendorsService({ prisma, bankBox: createSecretBox(config.kyc.encryptionKey) }),
     ),
   );
+  registry.mount(tenant, '/stock', stockRoutes(createStockService(prisma)));
   registry.mount(tenant, '/payment-plans', paymentPlansRoutes(createPaymentPlansService(prisma)));
   registry.mount(tenant, '/bookings', bookingsRoutes(createBookingsService(prisma)));
   registry.mount(tenant, '/finance', receivablesRoutes(prisma));

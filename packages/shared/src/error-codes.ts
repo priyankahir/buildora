@@ -42,6 +42,8 @@ export const ErrorCode = {
   HOLD_EXPIRED: 'HOLD_EXPIRED',
   /** An owner is viewing the app as another member: nothing can be changed until they stop. */
   IMPERSONATION_READ_ONLY: 'IMPERSONATION_READ_ONLY',
+  /** A stock movement would take more out of a warehouse (or a project) than it holds. */
+  INSUFFICIENT_STOCK: 'INSUFFICIENT_STOCK',
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -75,4 +77,5 @@ export const errorStatus: Record<ErrorCode, number> = {
   UNIT_NOT_AVAILABLE: 409,
   HOLD_EXPIRED: 409,
   IMPERSONATION_READ_ONLY: 403,
+  INSUFFICIENT_STOCK: 409,
 };

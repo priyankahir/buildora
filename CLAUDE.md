@@ -6,8 +6,17 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 ## Current phase
 
 Phase 0 approved (2026-12-25). **Phases 1–6 complete (MVP release candidate). Phase 7 (operations)
-in progress, purchasing first: 7.1 vendors & contractors done;** next 7.2 inventory, then 7.3
+in progress, purchasing first: 7.1 vendors & contractors and 7.2 inventory done;** next 7.3
 approvals engine, 7.4 purchasing (PR → PO → GRN), 7.5 payables & expenses, 7.6 construction.
+
+Stock patterns (Phase 7.2, `modules/stock`; the older `modules/inventory` is property units):
+- Every stock movement goes through `planMoves` → `writeMoves` (`stock-posting.ts`) in the caller's
+  transaction: it locks balance rows in (warehouse, item) order, values at weighted average cost
+  (`Prisma.Decimal`, whole quantity takes whole value) and throws `INSUFFICIENT_STOCK` before writing.
+  Goods receipts (7.4) add a RECEIPT document with IN moves carrying the PO rate.
+- Ledger rows and document lines are append-only; a document changes only while PENDING_APPROVAL
+  (triggers). Corrections are new documents. Take the document number after planning (gapless).
+- Adjustments: four-eyes (`inventory.adjust.approve`, requester never decides; DB CHECK too).
 
 Vendor patterns (Phase 7.1, `modules/vendors`):
 - One `vendors` list; `isSupplier` → `vendor.*`, `isContractor` → `contractor.*`. See = view of ANY

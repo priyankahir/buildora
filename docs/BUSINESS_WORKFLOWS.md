@@ -237,12 +237,28 @@ flowchart LR
 
 ## 5. Inventory
 
-- Stock movements: RECEIPT (GRN), ISSUE (material request to site/activity), TRANSFER (out + in
-  as one transaction, or with an in-transit state), ADJUSTMENT (needs approval), RETURN.
-- Every movement = `stock_transactions` row(s) + `stock_balances` update under `FOR UPDATE` lock.
-  Balance can never go negative unless the org setting allows it.
-- Valuation: weighted average cost (initial). FIFO later if needed.
-- Material consumption is recorded against project/activity for cost reports.
+Built in Phase 7.2 (`modules/stock`, screens under **Inventory & materials**):
+
+- **Items** (cement, steel, sand …) with a unit and an optional reorder level ("Low stock" when the
+  total across stores falls to it). **Warehouses**: central stores serve any project; a **site
+  store** belongs to one project and issues only to it.
+- **Movements** (stock documents, numbered per type, one or more lines):
+  - **Issue to site** (ISS): store → project. Posted at once at the store's average cost.
+  - **Return from site** (RET): project → the store it came from, at most what was issued there,
+    valued at what the project was charged (so its net consumption stays right).
+  - **Transfer** (TRF): store → store, out and in together at the same value.
+  - **Adjustment** (ADJ): opening stock, a count difference, damage. Waits until someone other
+    than the requester approves it; IN lines carry a rate, OUT lines are valued at the average cost
+    on approval. The requester may withdraw it; a rejection needs a reason.
+  - **Goods receipt** (GRN): from purchase orders in 7.4.
+- Every posting locks the (warehouse, item) balance rows in a fixed order, writes append-only
+  `stock_transactions` and updates `stock_balances` in the same transaction. Stock never goes
+  negative (an organization setting to allow it may come later). Taking the whole quantity takes
+  the whole value, so no rounding crumbs are left.
+- Valuation: weighted average cost per warehouse. FIFO later if needed. No accounting entries yet:
+  posting stock to the general ledger comes with purchasing and payables (7.4/7.5).
+- Reports: stock in hand per store, item ledger (balance after each movement), project consumption
+  (issued − returned, with value).
 
 ## 6. Construction
 

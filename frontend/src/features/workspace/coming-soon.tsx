@@ -13,7 +13,6 @@ const PHASE_BY_SECTION: Record<string, string> = {
   customers: 'Phase 6',
   finance: 'Phases 6–7',
   construction: 'Phase 7',
-  inventory: 'Phase 7',
   procurement: 'Phase 7',
   vendors: 'Phase 7',
   hr: 'Phase 8',

@@ -38,6 +38,7 @@ export const STATUS_TONES: Record<string, StatusTone> = {
   SUBMITTED: 'info',
   APPROVED: 'success',
   REJECTED: 'danger',
+  POSTED: 'success',
   // Membership / organization
   ACTIVE: 'success',
   INVITED: 'info',

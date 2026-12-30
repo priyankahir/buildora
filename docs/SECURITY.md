@@ -118,6 +118,12 @@ Other rules:
   returns the full PAN and writes a `customer.kyc_revealed` audit record. Audit records of KYC changes
   carry only "changed: yes/no" flags and the status, never the numbers. Verifying or rejecting KYC needs
   `customer.edit` + `customer.kyc.view`.
+  **Stock (Phase 7.2):** stock is money on a shelf, so its records are tamper-evident. Ledger rows
+  (`stock_transactions`) and document lines can never be changed or deleted (trigger, and the app
+  role has no UPDATE/DELETE on them); a posted, rejected or withdrawn document cannot change
+  (trigger). Adjustments, the usual route for hiding theft or loss, change stock only after someone
+  **other than the requester** approves them (`inventory.adjust.approve`, sensitive; service check
+  and database CHECK). Balances are CHECKed never to go negative.
   **Vendor bank accounts (Phase 7.1):** where supplier payments will go, so a changed account is a
   classic fraud route. A new or changed account is stored as a `PENDING` row and becomes the
   account payments use only when someone **other than the person who entered it** approves it

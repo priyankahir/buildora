@@ -1,6 +1,6 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–6 complete (MVP release candidate). Phase 7 in progress: slice 7.1 done.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–6 complete (MVP release candidate). Phase 7 in progress: slices 7.1–7.2 done.**
 
 Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
 (done)**, **6.3 bookings (done)**, **6.4 finance (done)**, **6.5 PDF documents (+ payment proof
@@ -8,9 +8,28 @@ attachments) (done)**, **6.6 dashboard & sample data (done)**, **6.7 end-to-end 
 candidate (done)**.
 
 Phase 7 (operations) is delivered in slices, purchasing first: **7.1 vendors & contractors
-(done)**, 7.2 inventory (items, warehouses, stock ledger), 7.3 approvals engine, 7.4 purchasing
+(done)**, **7.2 inventory (items, warehouses, stock ledger) (done)**, 7.3 approvals engine, 7.4 purchasing
 (request → quotation → purchase order → goods receipt), 7.5 vendor bills, vendor payments &
 expenses, 7.6 construction (milestones, work orders, daily site reports, inspections).
+
+Phase 7.2 results: materials inventory (`modules/stock`, **Inventory & materials** screens). Items
+with gapless codes (`ITM-00001`), a unit and a reorder level ("Low stock"); central stores and
+project site stores (a site store issues only to its project). Movements as numbered documents with
+up to 50 lines: issue to site, return from site (at most what was issued there, at the value
+charged), transfer between stores (same value out and in), and adjustments (opening stock, count
+difference, damage) that change stock only after someone other than the requester approves them.
+Weighted average cost per store with exact decimal maths; stock never goes negative (new error code
+`INSUFFICIENT_STOCK`); balance rows are locked in a fixed order so concurrent postings wait instead
+of overselling (tested with two racing issues). The stock ledger is append-only and decided
+documents are frozen (database triggers and privileges). Reports: stock in hand, item ledger with
+balance after each movement, project consumption. One additive migration
+(`20261231120000_materials_inventory`: six tables, three enums, CHECKs incl. four-eyes, two
+triggers, privileges; no existing table changes). No new permissions (the `inventory.*` keys and
+role templates already existed). The sample organization now has two stores, six materials and an
+opening-stock adjustment waiting for approval. Not yet: posting stock value to the general ledger
+(with 7.4/7.5), material requests, an item picker for more than 100 items. 854 automated tests
+(backend 549, frontend 223, shared 75, end-to-end 7; the end-to-end suite was not rerun: inventory
+is not on the MVP path).
 
 Phase 7.1 results: one vendor list for suppliers and contractors (a firm can be both), with gapless
 codes, GSTIN/PAN checks, one active vendor per GSTIN, kind-based visibility (`vendor.*` for
