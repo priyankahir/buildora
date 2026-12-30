@@ -97,18 +97,17 @@ function toProjectDto(
 
 /** Unit counts per status and building counts, for a set of projects. */
 async function loadStats(tx: TenantTx, organizationId: string, projectIds: string[]) {
-  const [units, buildings] = await Promise.all([
-    tx.propertyUnit.groupBy({
-      by: ['projectId', 'status'],
-      where: { organizationId, projectId: { in: projectIds } },
-      _count: { _all: true },
-    }),
-    tx.building.groupBy({
-      by: ['projectId'],
-      where: { organizationId, projectId: { in: projectIds } },
-      _count: { _all: true },
-    }),
-  ]);
+  // One transaction = one connection: queries run one after another (never Promise.all).
+  const units = await tx.propertyUnit.groupBy({
+    by: ['projectId', 'status'],
+    where: { organizationId, projectId: { in: projectIds } },
+    _count: { _all: true },
+  });
+  const buildings = await tx.building.groupBy({
+    by: ['projectId'],
+    where: { organizationId, projectId: { in: projectIds } },
+    _count: { _all: true },
+  });
   const counts = new Map<string, UnitStatusCounts>();
   for (const row of units) {
     const c = counts.get(row.projectId) ?? emptyCounts();

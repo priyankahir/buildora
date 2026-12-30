@@ -111,19 +111,18 @@ export async function assertMemberCapacity(
   });
   const max = subscription ? subscription.plan.maxMembers : null;
   if (max === null) return;
-  const [active, pending] = await Promise.all([
-    tx.organizationMember.count({ where: { organizationId, status: 'ACTIVE' } }),
-    options.includePendingInvitations
-      ? tx.organizationInvitation.count({
-          where: {
-            organizationId,
-            acceptedAt: null,
-            revokedAt: null,
-            expiresAt: { gt: new Date() },
-          },
-        })
-      : Promise.resolve(0),
-  ]);
+  // One transaction = one connection: queries run one after another (never Promise.all).
+  const active = await tx.organizationMember.count({ where: { organizationId, status: 'ACTIVE' } });
+  const pending = options.includePendingInvitations
+    ? await tx.organizationInvitation.count({
+        where: {
+          organizationId,
+          acceptedAt: null,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+      })
+    : 0;
   if (active + pending >= max) {
     throw new AppError(
       ErrorCode.PLAN_LIMIT_REACHED,

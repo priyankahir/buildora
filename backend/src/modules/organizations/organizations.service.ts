@@ -114,10 +114,8 @@ export function createOrganizationsService(prisma: PrismaClient) {
       scope: TenantScope,
     ): Promise<{ organization: OrganizationDto; settings: OrganizationSettingsDto }> {
       return withTenant(prisma, scope, async (tx) => {
-        const [organization, settings] = await Promise.all([
-          repo.findOrganization(tx, scope.organizationId),
-          repo.findSettings(tx, scope.organizationId),
-        ]);
+        const organization = await repo.findOrganization(tx, scope.organizationId);
+        const settings = await repo.findSettings(tx, scope.organizationId);
         if (!organization || !settings) throw new NotFoundError('Organization not found.');
         return { organization: toOrganizationDto(organization), settings: toSettingsDto(settings) };
       });

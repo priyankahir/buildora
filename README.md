@@ -70,6 +70,7 @@ API docs (development only): http://localhost:3000/api/docs
 | --- | --- |
 | `yarn dev` | Run API, web app and shared package in watch mode |
 | `yarn test` | All tests (database tests use `buildora_test`) |
+| `yarn e2e` | End-to-end browser tests (Playwright; ports 3100/4100, beside `yarn dev`) |
 | `yarn lint` / `yarn typecheck` / `yarn format:check` | Quality checks (also run in CI) |
 | `yarn build` | Production builds of all workspaces |
 | `yarn db:migrate` | Apply database migrations to `buildora_dev` (run after pulling new code) |

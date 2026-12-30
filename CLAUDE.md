@@ -5,9 +5,17 @@ Buildora is a multi-tenant Real Estate ERP SaaS. Read `docs/ARCHITECTURE.md` and
 
 ## Current phase
 
-Phase 0 approved (2026-12-25). **Phases 1–5 complete; Phase 6 in progress (6.1 projects &
-inventory, 6.2 customers & CRM, 6.3 bookings, 6.4 finance, 6.5 PDF documents and 6.6 dashboard &
-sample data done).**
+Phase 0 approved (2026-12-25). **Phases 1–5 complete; Phase 6 slices 6.1–6.7 done (projects &
+inventory, customers & CRM, bookings, finance, PDF documents, dashboard & sample data, end-to-end
+tests): MVP release candidate.** Next: Phase 7 (operations) once approved.
+
+End-to-end tests (Phase 6.7, `e2e/` workspace, Playwright):
+- `yarn e2e` (or `E2E_SKIP_BUILD=1 npx playwright test` in `e2e/` while iterating): API on 4100 with
+  `buildora_test`, web build in `frontend/.next-e2e` on 3100; runs beside `yarn dev`.
+- Tests sign up their own users with `newUser()` and read links with `linkFromEmail()`; select
+  elements by role and label (as a user sees them), never by CSS classes. Extend `mvp-flow.spec.ts`
+  when a new step joins the main path.
+- Inside a transaction (`tx`) run queries one after another, never `Promise.all` (one connection).
 
 Dashboard & sample data patterns (Phase 6.6, `modules/dashboard`, `modules/sample-data`):
 - `GET /organization/dashboard` is `allowAnyMember()`; each section is computed only when

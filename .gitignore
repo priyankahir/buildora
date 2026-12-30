@@ -37,3 +37,8 @@ Thumbs.db
 
 # local dev mailbox and scratch
 backend/tmp/
+
+# end-to-end test output
+.next-e2e/
+e2e/test-results/
+e2e/playwright-report/

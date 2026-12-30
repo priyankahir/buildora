@@ -76,16 +76,15 @@ export function createInvitationsService(deps: {
           },
           select: { id: true, email: true, expiresAt: true, createdAt: true },
         });
-        const [organization, inviter] = await Promise.all([
-          tx.organization.findFirstOrThrow({
-            where: { id: actor.organizationId },
-            select: { name: true },
-          }),
-          tx.organizationMember.findFirstOrThrow({
-            where: { id: actor.memberId },
-            select: { user: { select: { fullName: true } } },
-          }),
-        ]);
+        // One transaction = one connection: queries run one after another (never Promise.all).
+        const organization = await tx.organization.findFirstOrThrow({
+          where: { id: actor.organizationId },
+          select: { name: true },
+        });
+        const inviter = await tx.organizationMember.findFirstOrThrow({
+          where: { id: actor.memberId },
+          select: { user: { select: { fullName: true } } },
+        });
         await writeAudit(tx, actor, {
           action: 'invitation.created',
           entityType: 'invitation',
@@ -191,16 +190,14 @@ export function createInvitationsService(deps: {
         });
         if (!invitation) throw invalidLink();
         const tx = await bindInvitationTenant(itx, { organizationId: invitation.organizationId });
-        const [organization, inviter] = await Promise.all([
-          tx.organization.findFirstOrThrow({
-            where: { id: invitation.organizationId },
-            select: { name: true, status: true },
-          }),
-          tx.organizationMember.findFirstOrThrow({
-            where: { id: invitation.invitedByMemberId },
-            select: { user: { select: { fullName: true } } },
-          }),
-        ]);
+        const organization = await tx.organization.findFirstOrThrow({
+          where: { id: invitation.organizationId },
+          select: { name: true, status: true },
+        });
+        const inviter = await tx.organizationMember.findFirstOrThrow({
+          where: { id: invitation.invitedByMemberId },
+          select: { user: { select: { fullName: true } } },
+        });
         if (organization.status !== 'ACTIVE') throw invalidLink();
         return {
           organizationName: organization.name,

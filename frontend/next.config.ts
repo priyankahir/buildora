@@ -9,6 +9,9 @@ import type { NextConfig } from 'next';
 const apiOrigin = process.env['API_INTERNAL_URL'] ?? 'http://localhost:4000';
 
 const nextConfig: NextConfig = {
+  // End-to-end tests build into their own folder (pointing at the test API on another port),
+  // so they never overwrite the normal build or a running `next dev`.
+  distDir: process.env['NEXT_DIST_DIR'] ?? '.next',
   reactStrictMode: true,
   poweredByHeader: false,
   typedRoutes: true,

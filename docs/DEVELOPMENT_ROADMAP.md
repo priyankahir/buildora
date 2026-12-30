@@ -1,10 +1,25 @@
 # Development Roadmap
 
-Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 in progress: slices 6.1–6.6 done.**
+Status: **Phase 0 approved (2026-12-25). Phases 1–5 complete. Phase 6 slices 6.1–6.7 done: MVP release candidate.**
 
 Phase 6 is delivered in slices: **6.1 projects & property inventory (done)**, **6.2 customers & CRM
 (done)**, **6.3 bookings (done)**, **6.4 finance (done)**, **6.5 PDF documents (+ payment proof
-attachments) (done)**, **6.6 dashboard & sample data (done)**.
+attachments) (done)**, **6.6 dashboard & sample data (done)**, **6.7 end-to-end tests & release
+candidate (done)**.
+
+Phase 6.7 results: Playwright end-to-end tests in a new `e2e/` workspace (`yarn e2e`), run
+against a real API (port 4100, `buildora_test`, real rate limits, emails as files) and a production
+build of the web app (port 3100, own `.next-e2e` folder), beside `yarn dev`, and added to CI. They
+cover sign-up → email verification → sign-in → organization, and the MVP path project → building →
+units → payment plan → lead → customer → hold → confirmed booking → demand → payment → receipt PDF
+(checked to be a real PDF), plus a second organization that cannot open the first one's workspace or
+booking. Fixes found on the way: five places ran two queries at once inside one transaction (now one
+after another); the confirmation dialog's footer could cover its last line. Release checks: format,
+lint, typecheck, build and every suite green; dependency audit unchanged (development tooling only,
+`docs/SECURITY.md` §4). Known upstream issue: Prisma 7.10's engine itself still triggers a `pg`
+deprecation warning (fix with a future Prisma upgrade). Still open for later: end-to-end tests for
+invite → accept and organization switching. 791 automated tests (backend 503, frontend 211, shared
+70, end-to-end 7).
 
 Phase 6.6 results: the workspace dashboard (one `GET /organization/dashboard` call; headline
 figures, six-month sales and collections chart, unit availability by project, overdue demands, my
